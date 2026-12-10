@@ -1,0 +1,645 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Markdown to PDF</title>
+<script>if (window.parent !== window) document.documentElement.classList.add("embedded");</script>
+<style>
+  :root {
+    --bg: #f6f8fa;
+    --panel: #ffffff;
+    --border: #d0d7de;
+    --text: #24292f;
+    --muted: #6a737d;
+    --accent: #1f6feb;
+    --accent-hover-bg: #eef6ff;
+    --removed-border: #d73a49;
+    --input-bg: #ffffff;
+  }
+  :root[data-theme="dark"] {
+    --bg: #0d1117;
+    --panel: #161b22;
+    --border: #30363d;
+    --text: #c9d1d9;
+    --muted: #8b949e;
+    --accent: #1f6feb;
+    --accent-hover-bg: rgba(31, 111, 235, 0.12);
+    --removed-border: #f85149;
+    --input-bg: #0d1117;
+  }
+  * { box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    margin: 0;
+    padding: 24px;
+    background: var(--bg);
+    color: var(--text);
+    transition: background 0.15s, color 0.15s;
+  }
+  .theme-toggle {
+    position: fixed;
+    top: 16px;
+    right: 20px;
+    z-index: 10;
+    cursor: pointer;
+    border: 1px solid var(--border);
+    background: var(--panel);
+    color: var(--text);
+    padding: 6px 12px;
+    border-radius: 20px;
+    font-size: 12.5px;
+    font-weight: 500;
+  }
+  h1 { margin: 0 0 4px; font-size: 22px; }
+  p.subtitle { margin: 0 0 20px; color: var(--muted); }
+  .panels {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    margin-bottom: 16px;
+  }
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .panel h2 {
+    font-size: 14px;
+    margin: 0 0 8px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .panel h2 .meta { font-weight: normal; color: var(--muted); font-size: 12px; }
+  .dropzone {
+    border: 2px dashed var(--border);
+    border-radius: 6px;
+    padding: 10px;
+    text-align: center;
+    color: var(--muted);
+    font-size: 12px;
+    margin-bottom: 8px;
+    transition: background 0.15s, border-color 0.15s;
+  }
+  .dropzone.dragover { background: var(--accent-hover-bg); border-color: var(--accent); color: var(--accent); }
+  textarea {
+    width: 100%;
+    min-height: 420px;
+    flex: 1;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12.5px;
+    padding: 8px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    resize: vertical;
+    background: var(--input-bg);
+    color: var(--text);
+  }
+  .msg { font-size: 12px; margin-top: 6px; min-height: 16px; color: var(--muted); }
+  .msg.error { color: var(--removed-border); }
+  .controls { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; align-items: center; }
+  .controls label { font-size: 13px; color: var(--muted); display: inline-flex; gap: 6px; align-items: center; }
+  select {
+    border: 1px solid var(--border);
+    background: var(--panel);
+    color: var(--text);
+    padding: 6px 8px;
+    border-radius: 6px;
+    font-size: 13px;
+  }
+  button {
+    cursor: pointer;
+    border: 1px solid var(--border);
+    background: var(--panel);
+    color: var(--text);
+    padding: 8px 16px;
+    border-radius: 6px;
+    font-size: 13px;
+    font-weight: 500;
+  }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  button:hover { filter: brightness(0.97); }
+  button:disabled { opacity: 0.5; cursor: default; }
+  .render-state { font-size: 11.5px; color: var(--muted); }
+  .render-state.ok { color: #3fb950; }
+  .file-chips { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+  .file-chips button { padding: 4px 10px; font-size: 11.5px; }
+  .file-chips button.active { border-color: var(--accent); color: var(--accent); }
+  /* the preview is a "paper" page: always light, as it will print */
+  .paper {
+    flex: 1;
+    min-height: 420px;
+    max-height: 70vh;
+    overflow: auto;
+    padding: 16px 20px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: #fff;
+    color: #24292f;
+    font-size: 14px;
+    line-height: 1.55;
+  }
+  @media (max-width: 800px) { .panels { grid-template-columns: 1fr; } }
+
+  /* ---- Shared UI polish ---- */
+  /* inside the toolbox shell the shell already shows the title and theme toggle */
+  html.embedded .theme-toggle, html.embedded h1 { display: none; }
+  html.embedded body { padding-top: 16px; }
+  html.embedded p.subtitle { margin: 0 0 14px; font-size: 13px; }
+  .dropzone { font-size: 13px; padding: 12px; }
+  button:focus-visible, select:focus-visible, textarea:focus-visible, input:focus-visible,
+  .dropzone label:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+</style>
+<style id="docCss">
+  /* styles for the rendered document: used by the on-screen preview and by the printed PDF */
+  .doc h1, .doc h2 { border-bottom: 1px solid #d0d7de; padding-bottom: 4px; }
+  .doc h1, .doc h2, .doc h3, .doc h4 { break-after: avoid; }
+  .doc code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.88em; background: #f6f8fa; padding: 1px 5px; border-radius: 4px; }
+  .doc pre { background: #f6f8fa; border: 1px solid #d0d7de; border-radius: 6px; padding: 10px; white-space: pre-wrap; word-break: break-word; break-inside: avoid; }
+  .doc pre code { background: none; padding: 0; }
+  .doc table { border-collapse: collapse; margin: 8px 0; max-width: 100%; }
+  .doc tr { break-inside: avoid; }
+  .doc thead { display: table-header-group; }
+  .doc th, .doc td { border: 1px solid #d0d7de; padding: 4px 10px; vertical-align: top; }
+  .doc th { background: #f6f8fa; }
+  .doc blockquote { margin: 8px 0; padding: 0 12px; border-left: 4px solid #d0d7de; color: #57606a; }
+  .doc a { color: #0969da; }
+  .doc img { max-width: 100%; }
+  .doc hr { border: none; border-top: 1px solid #d0d7de; }
+  .doc .diagram { border: 1px solid #d0d7de; border-radius: 6px; margin: 8px 0; background: #fff; text-align: center; break-inside: avoid; }
+  .doc .diagram svg { max-width: 100%; height: auto; }
+  .doc .diagram-note { color: #57606a; font-size: 12px; margin: 4px 0; }
+</style>
+</head>
+<body>
+
+<button class="theme-toggle" id="themeToggle" type="button">🌙 Dark</button>
+<h1>Markdown → PDF</h1>
+<p class="subtitle">Turn Markdown into a PDF. Runs entirely in your browser — the PDF is saved through the browser's print dialog.</p>
+
+<div class="panels">
+  <div class="panel">
+    <h2>Markdown input <span class="meta" id="inputMeta"></span></h2>
+    <div class="dropzone" id="dropzone">
+      Drag &amp; drop one or more <code>.md</code> files here, or
+      <input type="file" id="filePicker" accept=".md,.markdown,.txt,text/markdown,text/plain,image/*" multiple>
+      <div style="margin-top:6px"><button type="button" id="folderBtn">Open folder…</button>
+        <input type="file" id="folderPicker" webkitdirectory hidden>
+        <span>— or drop a folder. Images the Markdown refers to (<code>![](chart.png)</code>) are then found automatically.</span></div>
+    </div>
+    <div class="file-chips" id="fileChips"></div>
+    <textarea id="mdInput" spellcheck="false" placeholder="…or paste Markdown here"></textarea>
+  </div>
+
+  <div class="panel">
+    <h2>Preview <span class="meta" id="previewMeta"></span></h2>
+    <div class="paper doc" id="preview"></div>
+  </div>
+</div>
+
+<div class="controls">
+  <button type="button" class="primary" id="pdfBtn" disabled>Save as PDF</button>
+  <button type="button" id="clearBtn">Clear</button>
+  <label>Page size
+    <select id="pageSize"><option value="A4">A4</option><option value="Letter">Letter</option></select>
+  </label>
+  <label>Margin
+    <select id="margin"><option value="12mm">Narrow</option><option value="18mm" selected>Normal</option><option value="25mm">Wide</option></select>
+  </label>
+  <label><input type="checkbox" id="landscape"> Landscape</label>
+  <span class="render-state" id="renderState">diagram helper: checking…</span>
+  <button type="button" id="helperHelpBtn" hidden title="Copies the command that starts the diagram helper">Copy start command</button>
+</div>
+<div class="msg" id="msg"></div>
+
+<script>
+(function () {
+  "use strict";
+
+  // ---- Shared theme handling (works standalone and embedded in the toolbox shell) ----
+  const THEME_KEY = "devhelper-theme";
+  const themeToggle = document.getElementById("themeToggle");
+
+  function applyTheme(theme, broadcast) {
+    document.documentElement.setAttribute("data-theme", theme);
+    themeToggle.textContent = theme === "dark" ? "🌙 Dark" : "☀️ Light";
+    try { localStorage.setItem(THEME_KEY, theme); } catch (e) { /* ignore */ }
+    if (broadcast && window.parent !== window) {
+      window.parent.postMessage({ type: "devhelper-theme", theme }, "*");
+    }
+  }
+
+  let initialTheme = "dark";
+  try { initialTheme = localStorage.getItem(THEME_KEY) || "dark"; } catch (e) { /* ignore */ }
+  applyTheme(initialTheme, false);
+
+  themeToggle.addEventListener("click", () => {
+    const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
+    applyTheme(next, true);
+  });
+
+  window.addEventListener("message", (event) => {
+    const data = event.data;
+    if (data && data.type === "devhelper-theme" && data.theme) {
+      applyTheme(data.theme, false);
+    }
+  });
+
+  // ---- Minimal Markdown renderer (covers what the converter emits) ----
+  function escHtml(t) {
+    return t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+
+  function mdInline(src) {
+    const codes = [];
+    let t = src.replace(/(`+)\s?([\s\S]*?)\s?\1/g, (m, f, c) => { codes.push(c); return "\u0000" + (codes.length - 1) + "\u0000"; });
+    t = escHtml(t);
+    t = t.replace(/&lt;(\/?)(br|sub|sup)&gt;/g, "<$1$2>");
+    t = t.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, '<img alt="$1" src="$2">');
+    t = t.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+    t = t.replace(/&lt;(https?:[^\s&]+)&gt;/g, '<a href="$1" target="_blank" rel="noopener">$1</a>');
+    t = t.replace(/\*\*([^*]+?)\*\*/g, "<strong>$1</strong>").replace(/(^|[^*\\])\*([^*\s][^*]*?)\*/g, "$1<em>$2</em>").replace(/~~([^~]+?)~~/g, "<del>$1</del>");
+    t = t.replace(/\\([\\*`<_\[\]|])/g, "$1");
+    return t.replace(/\u0000(\d+)\u0000/g, (m, i) => "<code>" + escHtml(codes[+i]) + "</code>");
+  }
+
+  function mdBlocks(lines) {
+    const out = [];
+    let i = 0;
+    const isBlank = (l) => !l.trim();
+    const listRe = /^(\s*)([-*]|\d+\.)\s+(.*)$/;
+    while (i < lines.length) {
+      const line = lines[i];
+      if (isBlank(line)) { i++; continue; }
+      let m;
+      if ((m = line.match(/^(```|~~~)\s*([\w+#-]*)/))) {
+        const body = [];
+        i++;
+        while (i < lines.length && !lines[i].startsWith(m[1])) body.push(lines[i++]);
+        i++;
+        out.push("<pre><code" + (m[2] ? ' class="lang-' + m[2] + '"' : "") + ">" + escHtml(body.join("\n")) + "</code></pre>");
+      } else if ((m = line.match(/^(#{1,6})\s+(.*)$/))) {
+        out.push("<h" + m[1].length + ">" + mdInline(m[2]) + "</h" + m[1].length + ">");
+        i++;
+      } else if (/^-{3,}\s*$/.test(line)) {
+        out.push("<hr>"); i++;
+      } else if (line.startsWith(">")) {
+        const q = [];
+        while (i < lines.length && lines[i].startsWith(">")) q.push(lines[i++].replace(/^>\s?/, ""));
+        out.push("<blockquote>" + mdBlocks(q) + "</blockquote>");
+      } else if (line.startsWith("|") && i + 1 < lines.length && /^\|\s*:?-+/.test(lines[i + 1])) {
+        const cells = (l) => l.replace(/^\||\|\s*$/g, "").split(/(?<!\\)\|/).map((c) => c.trim());
+        const head = cells(line);
+        i += 2;
+        let html = "<table><thead><tr>" + head.map((c) => "<th>" + mdInline(c) + "</th>").join("") + "</tr></thead><tbody>";
+        while (i < lines.length && lines[i].startsWith("|")) {
+          html += "<tr>" + cells(lines[i++]).map((c) => "<td>" + mdInline(c) + "</td>").join("") + "</tr>";
+        }
+        out.push(html + "</tbody></table>");
+      } else if ((m = line.match(listRe))) {
+        const base = m[1].length;
+        const ordered = /\d/.test(m[2]);
+        let html = ordered ? "<ol>" : "<ul>";
+        while (i < lines.length && (m = lines[i].match(listRe)) && m[1].length === base) {
+          const width = m[1].length + m[2].length + 1;
+          const item = [m[3]];
+          i++;
+          while (i < lines.length && !isBlank(lines[i]) && (lines[i].match(/^\s*/)[0].length > base)) item.push(lines[i++].slice(Math.min(width, lines[i - 1].match(/^\s*/)[0].length)));
+          const inner = mdBlocks(item);
+          html += "<li>" + inner.replace(/^<p>([\s\S]*?)<\/p>/, "$1") + "</li>";
+        }
+        out.push(html + (ordered ? "</ol>" : "</ul>"));
+      } else {
+        const para = [];
+        while (i < lines.length && !isBlank(lines[i]) && !/^(```|~~~|#{1,6}\s|>|-{3,}\s*$)/.test(lines[i]) && !(para.length && listRe.test(lines[i]))) para.push(lines[i++]);
+        out.push("<p>" + para.map(mdInline).join("<br>") + "</p>");
+      }
+    }
+    return out.join("\n");
+  }
+
+  function renderMd(md) { return mdBlocks(md.replace(/\r\n?/g, "\n").split("\n")); }
+
+
+  // ---- UI wiring ----
+  const mdInput = document.getElementById("mdInput");
+  const preview = document.getElementById("preview");
+  const dropzone = document.getElementById("dropzone");
+  const filePicker = document.getElementById("filePicker");
+  const fileChips = document.getElementById("fileChips");
+  const msg = document.getElementById("msg");
+  const inputMeta = document.getElementById("inputMeta");
+  const previewMeta = document.getElementById("previewMeta");
+  const pdfBtn = document.getElementById("pdfBtn");
+  const clearBtn = document.getElementById("clearBtn");
+  const pageSize = document.getElementById("pageSize");
+  const margin = document.getElementById("margin");
+  const landscape = document.getElementById("landscape");
+
+  function setMsg(text, isError) {
+    msg.textContent = text || "";
+    msg.classList.toggle("error", !!isError);
+  }
+
+  // ---- Optional local diagram helper (./serve.py) ----
+  const renderState = document.getElementById("renderState");
+  const helperHelpBtn = document.getElementById("helperHelpBtn");
+  const HELPER = location.protocol.startsWith("http") ? location.origin : "http://127.0.0.1:8765";
+  let helperUp = false;
+  const diagramCache = new Map();
+
+  function renderDiagram(src) {
+    if (!diagramCache.has(src)) {
+      diagramCache.set(src, fetch(HELPER + "/render?format=svg", { method: "POST", body: src })
+        .then((r) => r.text().then((t) => { if (!r.ok) throw new Error(t || r.status); return t; }))
+        .catch((e) => { diagramCache.delete(src); throw e; }));
+    }
+    return diagramCache.get(src);
+  }
+
+  let mermaidReady = null;
+  function loadMermaid() {
+    if (!mermaidReady) mermaidReady = new Promise((res, rej) => {
+      const s = document.createElement("script");
+      s.src = "vendor/mermaid.min.js";
+      s.onload = () => { window.mermaid.initialize({ startOnLoad: false, securityLevel: "strict" }); res(window.mermaid); };
+      s.onerror = () => { mermaidReady = null; rej(new Error("vendor/mermaid.min.js not found")); };
+      document.head.appendChild(s);
+    });
+    return mermaidReady;
+  }
+  let mermaidSeq = 0;
+
+  async function hydrateMermaid(container) {
+    const blocks = Array.from(container.querySelectorAll("pre > code.lang-mermaid"));
+    await Promise.all(blocks.map(async (code) => {
+      const pre = code.parentElement;
+      try {
+        const mm = await loadMermaid();
+        const { svg } = await mm.render("mmd" + (++mermaidSeq), code.textContent);
+        const div = document.createElement("div");
+        div.className = "diagram";
+        div.innerHTML = svg;
+        pre.replaceWith(div);
+      } catch (e) {
+        const note = document.createElement("div");
+        note.className = "diagram-note";
+        note.textContent = "Mermaid diagram could not be rendered: " + String(e.message || e).slice(0, 200);
+        pre.before(note);
+      }
+    }));
+  }
+
+  async function hydrateDiagrams(container) {
+    await hydrateMermaid(container);
+    const blocksEl = Array.from(container.querySelectorAll("pre > code.lang-plantuml"));
+    if (!blocksEl.length) return;
+    await Promise.all(blocksEl.map(async (code) => {
+      const pre = code.parentElement;
+      if (!helperUp) {
+        const note = document.createElement("div");
+        note.className = "diagram-note";
+        note.textContent = "Diagram shown as source (start the diagram helper to draw it).";
+        pre.before(note);
+        return;
+      }
+      try {
+        const svg = await renderDiagram(code.textContent);
+        const div = document.createElement("div");
+        div.className = "diagram";
+        div.innerHTML = svg;
+        pre.replaceWith(div);
+      } catch (e) {
+        const note = document.createElement("div");
+        note.className = "diagram-note";
+        note.textContent = "Diagram could not be rendered: " + e.message.slice(0, 200);
+        pre.before(note);
+      }
+    }));
+  }
+
+  // ---- Local images: relative paths in the Markdown are matched by file name ----
+  const images = new Map();    // lower-case file name -> File (read only when a document uses it)
+  const imageUris = new Map(); // lower-case file name -> data: URI
+  let missingImages = [];
+
+  async function resolveImages(container) {
+    const missing = new Set();
+    await Promise.all(Array.from(container.querySelectorAll("img")).map(async (img) => {
+      const src = img.getAttribute("src") || "";
+      if (/^(data:|https?:|blob:)/i.test(src)) return;
+      let name = src;
+      try { name = decodeURIComponent(src); } catch (e) { /* keep raw */ }
+      name = name.split(/[\\/]/).pop().split(/[?#]/)[0].toLowerCase();
+      if (images.has(name)) {
+        if (!imageUris.has(name)) imageUris.set(name, await readAsDataUri(images.get(name)));
+        img.src = imageUris.get(name);
+        return;
+      }
+      missing.add(src);
+      const note = document.createElement("div");
+      note.className = "diagram-note";
+      note.textContent = "[image not found: " + (img.getAttribute("alt") || src) + "]";
+      img.replaceWith(note);
+    }));
+    return Array.from(missing);
+  }
+
+  function readAsDataUri(file) {
+    return new Promise((res, rej) => {
+      const r = new FileReader();
+      r.onload = () => res(r.result);
+      r.onerror = () => rej(r.error);
+      r.readAsDataURL(file);
+    });
+  }
+
+  function reportMissing() {
+    if (missingImages.length) setMsg("Missing image" + (missingImages.length > 1 ? "s" : "") + " (add " + (missingImages.length > 1 ? "them" : "it") + " via the file picker): " + missingImages.join(", "), true);
+  }
+
+  // ---- Document state ----
+  let loaded = [];   // [{ name, text }]
+  let current = 0;
+  let renderToken = 0;
+
+  async function refresh() {
+    const md = mdInput.value;
+    inputMeta.textContent = md ? md.length.toLocaleString() + " chars" : "";
+    pdfBtn.disabled = !md.trim();
+    const token = ++renderToken;
+    const holder = document.createElement("div");
+    holder.innerHTML = renderMd(md);
+    await hydrateDiagrams(holder);
+    const missing = await resolveImages(holder);
+    if (token !== renderToken) return; // a newer edit superseded this render
+    missingImages = missing;
+    preview.innerHTML = holder.innerHTML;
+    if (missingImages.length) reportMissing(); else if (msg.classList.contains("error")) setMsg("");
+    previewMeta.textContent = md.trim() ? "" : "nothing to preview";
+  }
+
+  fetch(HELPER + "/health").then((r) => r.json()).then((j) => {
+    helperUp = !!(j && j.ok);
+    renderState.textContent = helperUp ? "diagram helper: connected" : "diagram helper: not running (PlantUML stays as source)";
+    renderState.classList.toggle("ok", helperUp);
+    helperHelpBtn.hidden = helperUp;
+    refresh();
+  }).catch(() => {
+    renderState.textContent = "diagram helper: not running (PlantUML stays as source)";
+    helperHelpBtn.hidden = false;
+  });
+
+  helperHelpBtn.addEventListener("click", () => {
+    // a page can't launch programs itself; give the user the one command to run
+    const cmd = "./start-toolbox.sh";
+    const full = location.protocol === "file:" ? "cd '" + decodeURIComponent(location.pathname).replace(/\/[^/]*$/, "") + "' && " + cmd : "cd <tool-shed folder> && " + cmd;
+    navigator.clipboard.writeText(full).then(
+      () => setMsg("Copied: " + full + " — run it in a terminal, then reload this page."),
+      () => setMsg("Run in a terminal: " + full)
+    );
+  });
+
+  // ---- Save as PDF: print the rendered document from a hidden iframe ----
+  function pdfName() {
+    const base = loaded.length ? loaded[current].name : (mdInput.value.match(/^#\s+(.+)$/m) || [, "document"])[1];
+    return base.replace(/\.(md|markdown|txt)$/i, "").replace(/[\\/:*?"<>|]+/g, "_").trim() || "document";
+  }
+
+  pdfBtn.addEventListener("click", async () => {
+    setMsg("Preparing PDF…");
+    const holder = document.createElement("div");
+    holder.innerHTML = renderMd(mdInput.value);
+    await hydrateDiagrams(holder);
+    missingImages = await resolveImages(holder);
+    const size = pageSize.value + (landscape.checked ? " landscape" : "");
+    const title = pdfName(); // browsers use the document title as the default PDF file name
+    const css = document.getElementById("docCss").textContent +
+      "@page{size:" + size + ";margin:" + margin.value + "}" +
+      "body{font:11pt/1.55 -apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#24292f;margin:0}";
+    const frame = document.createElement("iframe");
+    frame.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden";
+    frame.srcdoc = "<!DOCTYPE html><meta charset=utf-8><title>" + escHtml(title) + "</title><style>" + css + "</style><body class=doc>" + holder.innerHTML;
+    const printHint = "In the print dialog choose “Save as PDF” as the destination.";
+    frame.onload = () => {
+      const w = frame.contentWindow;
+      // let images (incl. data: URIs and remote ones) finish before printing
+      const imgs = Array.from(w.document.images).filter((im) => !im.complete);
+      Promise.all(imgs.map((im) => new Promise((res) => { im.onload = im.onerror = res; }))).then(() => {
+        w.onafterprint = () => { frame.remove(); setMsg(missingImages.length ? printHint + " Note: " + missingImages.length + " image(s) were not found." : printHint, missingImages.length > 0); };
+        w.focus();
+        w.print();
+        setMsg(missingImages.length ? printHint + " Note: " + missingImages.length + " image(s) were not found." : printHint, missingImages.length > 0);
+      });
+    };
+    document.body.appendChild(frame);
+  });
+
+  // ---- Input handling ----
+  function showChips() {
+    fileChips.innerHTML = "";
+    if (loaded.length < 2) return;
+    loaded.forEach((f, i) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = f.name;
+      b.classList.toggle("active", i === current);
+      b.addEventListener("click", () => { current = i; mdInput.value = loaded[i].text; showChips(); refresh(); });
+      fileChips.appendChild(b);
+    });
+  }
+
+  const MAX_FOLDER_FILES = 5000;
+
+  // Flatten a drop (files and/or folders) into a File list; folders are walked recursively.
+  async function filesFromDrop(dt) {
+    const entries = Array.from(dt.items || []).map((it) => it.webkitGetAsEntry && it.webkitGetAsEntry()).filter(Boolean);
+    if (!entries.length) return { files: Array.from(dt.files), fromFolder: false };
+    const out = [];
+    let fromFolder = false;
+    async function walk(entry) {
+      if (out.length >= MAX_FOLDER_FILES) return;
+      if (entry.isFile) { out.push(await new Promise((res, rej) => entry.file(res, rej))); return; }
+      fromFolder = true;
+      const reader = entry.createReader();
+      for (;;) { // readEntries returns batches until empty
+        const batch = await new Promise((res, rej) => reader.readEntries(res, rej));
+        if (!batch.length) break;
+        for (const e of batch) await walk(e);
+      }
+    }
+    for (const e of entries) await walk(e);
+    return { files: out, fromFolder };
+  }
+
+  async function readFiles(fileList, fromFolder) {
+    const files = Array.from(fileList);
+    const isImg = (f) => f.type.startsWith("image/") || /\.(png|jpe?g|gif|svg|webp|bmp)$/i.test(f.name);
+    const imgFiles = files.filter(isImg);
+    // inside a folder only real Markdown files are documents; loose picks may also be .txt
+    const mdFiles = files.filter((f) => !isImg(f) && (fromFolder ? /\.(md|markdown)$/i.test(f.name) : true))
+      .sort((x, y) => x.name.localeCompare(y.name));
+    try {
+      imgFiles.forEach((f) => { images.set(f.name.toLowerCase(), f); imageUris.delete(f.name.toLowerCase()); });
+      if (fromFolder && !mdFiles.length) { setMsg("No .md files found in that folder.", true); return; }
+      if (mdFiles.length) {
+        loaded = await Promise.all(mdFiles.map((f) => f.text().then((text) => ({ name: f.name, text }))));
+        current = 0;
+        mdInput.value = loaded[0].text;
+        showChips();
+      }
+      await refresh();
+      if (!missingImages.length) {
+        const parts = [];
+        if (mdFiles.length > 1) parts.push(mdFiles.length + " files loaded — pick one above, then Save as PDF (one PDF per file).");
+        if (imgFiles.length) parts.push(imgFiles.length + " image(s) available.");
+        setMsg(parts.join(" "));
+      }
+    } catch (e) {
+      setMsg("Could not read file: " + e.message, true);
+    }
+  }
+
+  const folderBtn = document.getElementById("folderBtn");
+  const folderPicker = document.getElementById("folderPicker");
+  folderBtn.addEventListener("click", () => folderPicker.click());
+  folderPicker.addEventListener("change", () => {
+    if (folderPicker.files.length) readFiles(folderPicker.files, true);
+    folderPicker.value = "";
+  });
+
+  filePicker.addEventListener("change", () => { if (filePicker.files.length) readFiles(filePicker.files); filePicker.value = ""; });
+  ["dragenter", "dragover"].forEach((ev) => dropzone.addEventListener(ev, (e) => { e.preventDefault(); dropzone.classList.add("dragover"); }));
+  ["dragleave", "drop"].forEach((ev) => dropzone.addEventListener(ev, (e) => { e.preventDefault(); dropzone.classList.remove("dragover"); }));
+  dropzone.addEventListener("drop", async (e) => {
+    if (!e.dataTransfer.files.length) return;
+    const { files, fromFolder } = await filesFromDrop(e.dataTransfer);
+    readFiles(files, fromFolder);
+  });
+
+  mdInput.addEventListener("input", () => {
+    if (loaded.length) { loaded[current].text = mdInput.value; }
+    refresh();
+  });
+
+  clearBtn.addEventListener("click", () => {
+    loaded = [];
+    images.clear();
+    current = 0;
+    mdInput.value = "";
+    showChips();
+    setMsg("");
+    refresh();
+  });
+
+  refresh();
+})();
+</script>
+
+</body>
+</html>

@@ -1,0 +1,1057 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HTML to Markdown</title>
+<script>if (window.parent !== window) document.documentElement.classList.add("embedded");</script>
+<style>
+  :root {
+    --bg: #f6f8fa;
+    --panel: #ffffff;
+    --border: #d0d7de;
+    --text: #24292f;
+    --muted: #6a737d;
+    --accent: #1f6feb;
+    --accent-hover-bg: #eef6ff;
+    --removed-border: #d73a49;
+    --input-bg: #ffffff;
+  }
+  :root[data-theme="dark"] {
+    --bg: #0d1117;
+    --panel: #161b22;
+    --border: #30363d;
+    --text: #c9d1d9;
+    --muted: #8b949e;
+    --accent: #1f6feb;
+    --accent-hover-bg: rgba(31, 111, 235, 0.12);
+    --removed-border: #f85149;
+    --input-bg: #0d1117;
+  }
+  * { box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    margin: 0;
+    padding: 24px;
+    background: var(--bg);
+    color: var(--text);
+    transition: background 0.15s, color 0.15s;
+  }
+  .theme-toggle {
+    position: fixed;
+    top: 16px;
+    right: 20px;
+    z-index: 10;
+    cursor: pointer;
+    border: 1px solid var(--border);
+    background: var(--panel);
+    color: var(--text);
+    padding: 6px 12px;
+    border-radius: 20px;
+    font-size: 12.5px;
+    font-weight: 500;
+  }
+  h1 { margin: 0 0 4px; font-size: 22px; }
+  p.subtitle { margin: 0 0 20px; color: var(--muted); }
+  .panels {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    margin-bottom: 16px;
+  }
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .panel h2 {
+    font-size: 14px;
+    margin: 0 0 8px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .panel h2 .meta {
+    font-weight: normal;
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .dropzone {
+    border: 2px dashed var(--border);
+    border-radius: 6px;
+    padding: 10px;
+    text-align: center;
+    color: var(--muted);
+    font-size: 12px;
+    margin-bottom: 8px;
+    transition: background 0.15s, border-color 0.15s;
+  }
+  .dropzone.dragover {
+    background: var(--accent-hover-bg);
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+  textarea {
+    width: 100%;
+    min-height: 360px;
+    flex: 1;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12.5px;
+    padding: 8px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    resize: vertical;
+    background: var(--input-bg);
+    color: var(--text);
+  }
+  .msg {
+    font-size: 12px;
+    margin-top: 6px;
+    min-height: 16px;
+    color: var(--muted);
+  }
+  .msg.error { color: var(--removed-border); }
+  .controls {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 20px;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .controls label { font-size: 13px; color: var(--muted); display: inline-flex; gap: 6px; align-items: center; }
+  button {
+    cursor: pointer;
+    border: 1px solid var(--border);
+    background: var(--panel);
+    color: var(--text);
+    padding: 8px 16px;
+    border-radius: 6px;
+    font-size: 13px;
+    font-weight: 500;
+  }
+  button.primary {
+    background: var(--accent);
+    color: #fff;
+    border-color: var(--accent);
+  }
+  button:hover { filter: brightness(0.97); }
+  button:disabled { opacity: 0.5; cursor: default; }
+  .panel-actions {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 8px;
+    flex-wrap: wrap;
+  }
+  .panel-actions button {
+    padding: 4px 10px;
+    font-size: 11.5px;
+  }
+  .file-chips { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+  .file-chips button.active { border-color: var(--accent); color: var(--accent); }
+  .view-tabs button.active { border-color: var(--accent); color: var(--accent); }
+  .md-preview .diagram { overflow: auto; background: #fff; border: 1px solid var(--border); border-radius: 6px; margin: 8px 0; }
+  .md-preview .diagram svg { max-width: none; display: block; }
+  .md-preview .diagram-note { color: var(--muted); font-size: 12px; margin: 4px 0; }
+  .render-state { font-size: 11.5px; color: var(--muted); align-self: center; }
+  .render-state.ok { color: #3fb950; }
+  .md-preview {
+    display: none;
+    flex: 1;
+    min-height: 360px;
+    max-height: 70vh;
+    overflow: auto;
+    padding: 12px 16px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--input-bg);
+    font-size: 14px;
+    line-height: 1.55;
+  }
+  .md-preview h1, .md-preview h2 { border-bottom: 1px solid var(--border); padding-bottom: 4px; }
+  .md-preview code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; background: var(--bg); padding: 1px 5px; border-radius: 4px; }
+  .md-preview pre { background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 10px; overflow: auto; }
+  .md-preview pre code { background: none; padding: 0; }
+  .md-preview table { border-collapse: collapse; margin: 8px 0; display: block; overflow: auto; }
+  .md-preview th, .md-preview td { border: 1px solid var(--border); padding: 4px 10px; vertical-align: top; }
+  .md-preview th { background: var(--bg); }
+  .md-preview blockquote { margin: 8px 0; padding: 0 12px; border-left: 4px solid var(--border); color: var(--muted); }
+  .md-preview a { color: var(--accent); }
+  .md-preview img { max-width: 100%; }
+  .md-preview hr { border: none; border-top: 1px solid var(--border); }
+  @media (max-width: 800px) { .panels { grid-template-columns: 1fr; } }
+
+  /* ---- Shared UI polish ---- */
+  /* inside the toolbox shell the shell already shows the title and theme toggle */
+  html.embedded .theme-toggle, html.embedded h1 { display: none; }
+  html.embedded body { padding-top: 16px; }
+  html.embedded p.subtitle { margin: 0 0 14px; font-size: 13px; }
+  .dropzone { font-size: 13px; padding: 12px; }
+  button:focus-visible, select:focus-visible, textarea:focus-visible, input:focus-visible,
+  .dropzone label:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+</style>
+</head>
+<body>
+
+<button class="theme-toggle" id="themeToggle" type="button">🌙 Dark</button>
+<h1>HTML → Markdown</h1>
+<p class="subtitle">Convert saved HTML pages (e.g. Confluence exports) to Markdown. <strong>Diagrams are supported:</strong> PlantUML diagrams are decoded into <code>plantuml</code> blocks, drawn in the Preview, and can be downloaded as images embedded in the .md (needs the local diagram helper). Runs entirely in your browser.</p>
+
+<div class="panels">
+  <div class="panel">
+    <h2>HTML input <span class="meta" id="inputMeta"></span></h2>
+    <div class="dropzone" id="dropzone">
+      Drag &amp; drop one or more <code>.html</code> files here, or
+      <input type="file" id="filePicker" accept=".html,.htm,text/html" multiple>
+    </div>
+    <textarea id="htmlInput" spellcheck="false" placeholder="…or paste HTML source here"></textarea>
+  </div>
+
+  <div class="panel">
+    <h2>Markdown output <span class="meta" id="outputMeta"></span></h2>
+    <div class="file-chips" id="fileChips"></div>
+    <div class="panel-actions">
+      <button type="button" id="copyBtn" disabled>Copy</button>
+      <button type="button" id="downloadBtn" disabled>Download .md</button>
+      <button type="button" id="downloadAllBtn" disabled>Download all</button>
+    </div>
+    <div class="panel-actions view-tabs">
+      <button type="button" id="viewSrc" class="active">Markdown</button>
+      <button type="button" id="viewPreview">Preview</button>
+      <button type="button" id="openTabBtn" disabled>Open preview in new tab</button>
+      <button type="button" id="embedBtn" disabled title="Needs the diagram helper (./serve.py)">Download .md with diagrams</button>
+      <span class="render-state" id="renderState">diagram helper: checking…</span>
+      <button type="button" id="helperHelpBtn" hidden title="Copies the command that starts the diagram helper">Copy start command</button>
+    </div>
+    <textarea id="mdOutput" spellcheck="false" placeholder="Converted Markdown appears here (PlantUML diagrams included)"></textarea>
+    <div class="md-preview" id="mdPreview"></div>
+  </div>
+</div>
+
+<div class="controls">
+  <button type="button" class="primary" id="convertBtn">Convert</button>
+  <button type="button" id="clearBtn">Clear</button>
+  <label title="Saved Confluence pages embed the full page source (ADF JSON). Using it keeps code blocks, tables and collapsed sections intact."><input type="checkbox" id="useSource" checked> Use embedded Confluence source if found</label>
+  <label><input type="checkbox" id="mainOnly" checked> Main content only (skip page chrome)</label>
+  <label><input type="checkbox" id="includeTitle" checked> Include page title</label>
+</div>
+<div class="msg" id="msg"></div>
+
+<script>
+(function () {
+  "use strict";
+
+  // ---- Shared theme handling (works standalone and embedded in dev-helper) ----
+  const THEME_KEY = "devhelper-theme";
+  const themeToggle = document.getElementById("themeToggle");
+
+  function applyTheme(theme, broadcast) {
+    document.documentElement.setAttribute("data-theme", theme);
+    themeToggle.textContent = theme === "dark" ? "🌙 Dark" : "☀️ Light";
+    try { localStorage.setItem(THEME_KEY, theme); } catch (e) { /* ignore */ }
+    if (broadcast && window.parent !== window) {
+      window.parent.postMessage({ type: "devhelper-theme", theme }, "*");
+    }
+  }
+
+  let initialTheme = "dark";
+  try { initialTheme = localStorage.getItem(THEME_KEY) || "dark"; } catch (e) { /* ignore */ }
+  applyTheme(initialTheme, false);
+
+  themeToggle.addEventListener("click", () => {
+    const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
+    applyTheme(next, true);
+  });
+
+  window.addEventListener("message", (event) => {
+    const data = event.data;
+    if (data && data.type === "devhelper-theme" && data.theme) {
+      applyTheme(data.theme, false);
+    }
+  });
+
+  // ---- HTML -> Markdown converter ----
+  const SKIP_TAGS = new Set(["SCRIPT", "STYLE", "NOSCRIPT", "SVG", "BUTTON", "TEMPLATE", "COLGROUP", "HEAD", "IFRAME", "INPUT", "SELECT", "TEXTAREA"]);
+  // Atlassian renderer noise: duplicated sticky table header, sort icons, scrollbar sentinels.
+  const SKIP_SELECTOR = [
+    "[data-testid='sticky-table-fixed']",
+    "[data-testid^='sticky-scrollbar-sentinel']",
+    ".ak-renderer-tableHeader-sorting-icon__wrapper",
+    ".pm-table-sticky-scrollbar-sentinel-top",
+    ".pm-table-sticky-scrollbar-sentinel-bottom",
+    "[hidden]:not([data-node-type])",
+  ].join(",");
+  const INLINE_BLOCKERS = new Set(["P", "DIV", "UL", "OL", "TABLE", "PRE", "BLOCKQUOTE", "H1", "H2", "H3", "H4", "H5", "H6", "HR", "LI", "SECTION", "ARTICLE", "DETAILS", "FIGURE", "DL", "DT", "DD", "HEADER", "FOOTER", "NAV", "ASIDE", "MAIN", "FORM", "FIELDSET"]);
+
+  function isSkipped(el) {
+    if (SKIP_TAGS.has(el.tagName.toUpperCase())) return true;
+    const style = el.getAttribute("style");
+    if (style && /display\s*:\s*none/i.test(style)) return true;
+    return el.matches(SKIP_SELECTOR);
+  }
+
+  // textContent that ignores <style>/<script> etc. (Atlaskit inlines CSS inside headings and code).
+  function textOf(el) {
+    let t = "";
+    for (const c of Array.from(el.childNodes)) {
+      if (c.nodeType === 3) t += c.nodeValue;
+      else if (c.nodeType === 1 && !isSkipped(c)) t += textOf(c);
+    }
+    return t;
+  }
+
+  function escapeText(s) {
+    return s.replace(/([\\*`<])/g, "\\$1");
+  }
+
+  function wrapInline(text, marker) {
+    const m = text.match(/^(\s*)([\s\S]*?)(\s*)$/);
+    if (!m[2]) return text;
+    return m[1] + marker + m[2] + marker + m[3];
+  }
+
+  function inline(node, ctx) {
+    if (node.nodeType === 3) {
+      if (ctx.pre) return node.nodeValue;
+      return escapeText(node.nodeValue.replace(/[\s\u00a0]+/g, " "));
+    }
+    if (node.nodeType !== 1 || isSkipped(node)) return "";
+    const tag = node.tagName.toLowerCase();
+    const kids = () => Array.from(node.childNodes).map((c) => inline(c, ctx)).join("");
+
+    switch (tag) {
+      case "strong": case "b": return wrapInline(kids(), "**");
+      case "em": case "i": return wrapInline(kids(), "*");
+      case "del": case "s": case "strike": return wrapInline(kids(), "~~");
+      case "code": {
+        const t = textOf(node).replace(/\s+/g, " ").trim();
+        if (!t) return "";
+        const fence = t.includes("`") ? "``" : "`";
+        return fence + (t.includes("`") ? " " + t + " " : t) + fence;
+      }
+      case "br": return ctx.cell ? "<br>" : "  \n";
+      case "a": {
+        const text = kids().trim();
+        const href = node.getAttribute("href");
+        if (!href || /^javascript:/i.test(href)) return text;
+        if (!text) return "";
+        return "[" + text + "](" + href.replace(/ /g, "%20").replace(/\(/g, "%28").replace(/\)/g, "%29") + ")";
+      }
+      case "img": {
+        const src = node.getAttribute("src");
+        return src ? "![" + (node.getAttribute("alt") || "") + "](" + src + ")" : "";
+      }
+      case "sub": case "sup": return "<" + tag + ">" + kids() + "</" + tag + ">";
+      case "time": return (node.getAttribute("datetime") && !textOf(node).trim()) ? node.getAttribute("datetime") : kids();
+      default:
+        // Atlaskit status lozenges render as plain spans; keep them visually distinct.
+        if (node.getAttribute("data-node-type") === "status") {
+          const t = textOf(node).trim();
+          return t ? "`" + t + "`" : "";
+        }
+        if (INLINE_BLOCKERS.has(tag.toUpperCase())) return " " + kids() + " ";
+        return kids();
+    }
+  }
+
+  function inlineChildren(el, ctx) {
+    return Array.from(el.childNodes).map((c) => inline(c, ctx)).join("");
+  }
+
+  function cleanInline(s) {
+    return s.replace(/[ \t]+\n/g, "\n").replace(/ {2,}(?!\n)/g, " ").trim();
+  }
+
+  function indent(text, pad) {
+    return text.split("\n").map((l) => (l ? pad + l : l)).join("\n");
+  }
+
+  // Walk children of `el` and return an array of markdown blocks.
+  function blocks(el, ctx) {
+    const out = [];
+    let buf = "";
+    const flush = () => {
+      const t = cleanInline(buf);
+      if (t) out.push(t);
+      buf = "";
+    };
+
+    for (const child of Array.from(el.childNodes)) {
+      if (child.nodeType === 3) { buf += inline(child, ctx); continue; }
+      if (child.nodeType !== 1 || isSkipped(child)) continue;
+      const tag = child.tagName.toLowerCase();
+
+      if (!INLINE_BLOCKERS.has(tag.toUpperCase()) && !isExpand(child)) {
+        buf += inline(child, ctx);
+        continue;
+      }
+      flush();
+      const rendered = block(child, tag, ctx);
+      if (Array.isArray(rendered)) out.push(...rendered.filter(Boolean));
+      else if (rendered) out.push(rendered);
+    }
+    flush();
+    return out;
+  }
+
+  function isExpand(el) {
+    const t = el.getAttribute("data-node-type");
+    return t === "expand" || t === "nestedExpand";
+  }
+
+  function block(el, tag, ctx) {
+    if (isExpand(el)) {
+      const title = (el.getAttribute("data-title") || "").trim();
+      const body = blocks(el, ctx);
+      return (title ? ["**" + escapeText(title) + "**"] : []).concat(body);
+    }
+    if (/^h[1-6]$/.test(tag)) {
+      const t = cleanInline(inlineChildren(el, ctx)).replace(/\n/g, " ");
+      return t ? "#".repeat(+tag[1]) + " " + t : "";
+    }
+    switch (tag) {
+      case "p": case "dt": case "dd": case "figure":
+        return blocks(el, ctx);
+      case "hr": return "---";
+      case "pre": return fenced(el);
+      case "blockquote": return quote(blocks(el, ctx));
+      case "ul": case "ol": return list(el, ctx, 0);
+      case "table": return table(el, ctx);
+      case "li": return blocks(el, ctx);
+      default:
+        if (el.classList.contains("ak-editor-panel") || el.hasAttribute("data-panel-type")) {
+          return quote(blocks(el, ctx));
+        }
+        return blocks(el, ctx);
+    }
+  }
+
+  function quote(parts) {
+    const body = parts.join("\n\n");
+    return body ? body.split("\n").map((l) => (l ? "> " + l : ">")).join("\n") : "";
+  }
+
+  function fenced(pre) {
+    const codeEl = pre.querySelector("code");
+    const text = textOf(codeEl || pre).replace(/\n+$/, "");
+    const cls = ((codeEl && codeEl.className) || "") + " " + (pre.className || "");
+    const lang = (cls.match(/(?:language|lang)-([\w+#-]+)/) || [])[1] || pre.getAttribute("data-language") || "";
+    const fence = text.includes("```") ? "~~~" : "```";
+    return fence + lang + "\n" + text + "\n" + fence;
+  }
+
+  function list(el, ctx, depth) {
+    const ordered = el.tagName.toLowerCase() === "ol";
+    let n = parseInt(el.getAttribute("start") || "1", 10) || 1;
+    const lines = [];
+    for (const li of Array.from(el.children)) {
+      if (li.tagName.toLowerCase() !== "li" || isSkipped(li)) continue;
+      const marker = ordered ? (n++) + ". " : "- ";
+      const parts = [];
+      let buf = "";
+      const flush = () => { const t = cleanInline(buf); if (t) parts.push(t); buf = ""; };
+      const walk = (parent) => {
+        for (const c of Array.from(parent.childNodes)) {
+          if (c.nodeType === 3) { buf += inline(c, ctx); continue; }
+          if (c.nodeType !== 1 || isSkipped(c)) continue;
+          const t = c.tagName.toLowerCase();
+          if (t === "ul" || t === "ol") { flush(); parts.push(list(c, ctx, depth + 1)); }
+          else if (t === "p" || (t === "div" && !isExpand(c))) { flush(); walk(c); flush(); }
+          else if (INLINE_BLOCKERS.has(t.toUpperCase()) || isExpand(c)) {
+            flush();
+            const r = block(c, t, ctx);
+            (Array.isArray(r) ? r : [r]).filter(Boolean).forEach((x) => parts.push(x));
+          } else buf += inline(c, ctx);
+        }
+      };
+      walk(li);
+      flush();
+      const pad = " ".repeat(marker.length);
+      const body = parts.join("\n").split("\n");
+      lines.push(marker + (body[0] || "") + body.slice(1).map((l) => "\n" + (l ? pad + l : l)).join(""));
+    }
+    return lines.join("\n");
+  }
+
+  function cellText(cell, ctx) {
+    const sub = Object.assign({}, ctx, { cell: true });
+    const parts = blocks(cell, sub);
+    return parts.join("<br>").replace(/\n/g, "<br>").replace(/\|/g, "\\|").replace(/(<br>){3,}/g, "<br><br>").trim();
+  }
+
+  function table(tbl, ctx) {
+    const rows = [];
+    let headerRow = -1;
+    const collect = (parent) => {
+      for (const c of Array.from(parent.children)) {
+        if (isSkipped(c)) continue;
+        const t = c.tagName.toLowerCase();
+        if (t === "tr") {
+          const cells = [];
+          let allTh = true;
+          for (const cell of Array.from(c.children)) {
+            const ct = cell.tagName.toLowerCase();
+            if (ct !== "td" && ct !== "th") continue;
+            if (ct === "td") allTh = false;
+            cells.push(cellText(cell, ctx));
+            const span = parseInt(cell.getAttribute("colspan") || "1", 10) || 1;
+            for (let i = 1; i < span; i++) cells.push("");
+          }
+          if (cells.length) {
+            if (allTh && headerRow < 0 && rows.length === 0) headerRow = 0;
+            rows.push(cells);
+          }
+        } else if (t === "thead" || t === "tbody" || t === "tfoot") collect(c);
+      }
+    };
+    collect(tbl);
+    if (!rows.length) return "";
+
+    const cols = Math.max(...rows.map((r) => r.length));
+    const pad = (r) => r.concat(Array(cols - r.length).fill(""));
+    const fmt = (r) => "| " + pad(r).join(" | ") + " |";
+    const head = headerRow === 0 ? rows[0] : Array(cols).fill("");
+    const body = headerRow === 0 ? rows.slice(1) : rows;
+    return [fmt(head), "| " + Array(cols).fill("---").join(" | ") + " |"].concat(body.map(fmt)).join("\n");
+  }
+
+  // ---- Embedded Confluence (Atlassian Document Format) source ----
+  // Saved Confluence pages ship the full page as ADF JSON inside a script. The rendered DOM
+  // can be lossy (collapsed expands flattened to text, code blocks on one line), so prefer it.
+  function extractAdf(html) {
+    const marker = '"representation":"atlas_doc_format","value":"';
+    let best = null;
+    let from = 0;
+    for (;;) {
+      const at = html.indexOf(marker, from);
+      if (at < 0) break;
+      let i = at + marker.length;
+      const start = i - 1;
+      while (i < html.length && html[i] !== '"') i += html[i] === "\\" ? 2 : 1;
+      from = i + 1;
+      try {
+        const doc = JSON.parse(JSON.parse(html.slice(start, i + 1)));
+        if (doc && doc.type === "doc" && (!best || JSON.stringify(doc).length > JSON.stringify(best).length)) best = doc;
+      } catch (e) { /* not valid ADF, try next */ }
+    }
+    return best;
+  }
+
+  // "PlantUML Diagrams for Confluence" stores source as base64(raw-deflate(url-encoded text)).
+  async function decodePlantUml(data) {
+    const bin = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+    const stream = new Blob([bin]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+    return decodeURIComponent(await new Response(stream).text());
+  }
+
+  async function decodeDiagrams(node) {
+    const a = node.attrs || {};
+    if (a.extensionKey === "plantumlcloud" && a.parameters && a.parameters.macroParams && a.parameters.macroParams.data) {
+      try { a.__puml = await decodePlantUml(a.parameters.macroParams.data.value); } catch (e) { a.__puml = null; }
+    }
+    const nested = a.parameters && a.parameters.nestedContent;
+    if (nested) await decodeDiagrams(nested);
+    for (const c of node.content || []) await decodeDiagrams(c);
+  }
+
+  function adfText(n, ctx) {
+    let t = n.text || "";
+    const marks = n.marks || [];
+    const has = (type) => marks.find((m) => m.type === type);
+    if (has("code")) {
+      t = t.replace(/\s+/g, " ").trim();
+      if (!t) return "";
+      t = t.includes("`") ? "`` " + t + " ``" : "`" + t + "`";
+    } else {
+      t = escapeText(t.replace(/\s*\n\s*/g, " "));
+      if (has("strong")) t = wrapInline(t, "**");
+      if (has("em")) t = wrapInline(t, "*");
+      if (has("strike")) t = wrapInline(t, "~~");
+      const sub = has("subsup");
+      if (sub) { const tg = sub.attrs && sub.attrs.type === "sub" ? "sub" : "sup"; t = "<" + tg + ">" + t + "</" + tg + ">"; }
+    }
+    const link = has("link");
+    if (link && link.attrs && link.attrs.href && t.trim()) {
+      const href = link.attrs.href.replace(/ /g, "%20").replace(/\(/g, "%28").replace(/\)/g, "%29");
+      t = "[" + t.trim() + "](" + href + ")";
+    }
+    return t;
+  }
+
+  function adfInline(nodes, ctx) {
+    return (nodes || []).map((n) => {
+      const a = n.attrs || {};
+      switch (n.type) {
+        case "text": return adfText(n, ctx);
+        case "hardBreak": return ctx.cell ? "<br>" : "  \n";
+        case "mention": return escapeText(a.text || "@user");
+        case "emoji": return a.text || a.shortName || "";
+        case "status": return a.text ? "`" + a.text + "`" : "";
+        case "date": return a.timestamp ? new Date(+a.timestamp).toISOString().slice(0, 10) : "";
+        case "inlineCard": return a.url ? "<" + a.url + ">" : "";
+        case "mediaInline": return a.alt || a.id ? escapeText(a.alt || "[attachment]") : "";
+        case "inlineExtension": return escapeText((a.parameters && a.parameters.macroParams && "") || a.text || "");
+        default: return n.content ? adfInline(n.content, ctx) : (n.text || "");
+      }
+    }).join("");
+  }
+
+  function adfList(node, ctx) {
+    const ordered = node.type === "orderedList";
+    let n = (node.attrs && node.attrs.order) || 1;
+    return (node.content || []).map((li) => {
+      let marker = ordered ? (n++) + ". " : "- ";
+      if (li.type === "taskItem") marker = "- [" + (li.attrs && li.attrs.state === "DONE" ? "x" : " ") + "] ";
+      // taskItem holds inline content directly; listItem holds blocks
+      const parts = li.type === "taskItem" ? [adfInline(li.content, ctx).trim()] : adfBlocks(li.content, ctx);
+      const body = parts.join("\n").split("\n");
+      const pad = " ".repeat(marker.length);
+      return marker + (body[0] || "") + body.slice(1).map((l) => "\n" + (l ? pad + l : l)).join("");
+    }).join("\n");
+  }
+
+  function adfTable(node, ctx) {
+    const sub = Object.assign({}, ctx, { cell: true });
+    const rows = [];
+    let headerRow = false;
+    (node.content || []).forEach((tr, ri) => {
+      const cells = [];
+      let allTh = true;
+      (tr.content || []).forEach((cell) => {
+        if (cell.type !== "tableHeader") allTh = false;
+        cells.push(adfBlocks(cell.content, sub).join("<br>").replace(/\n/g, "<br>").replace(/\|/g, "\\|").trim());
+        const span = (cell.attrs && cell.attrs.colspan) || 1;
+        for (let i = 1; i < span; i++) cells.push("");
+      });
+      if (ri === 0 && allTh) headerRow = true;
+      rows.push(cells);
+    });
+    if (!rows.length) return "";
+    const cols = Math.max(...rows.map((r) => r.length));
+    const fmt = (r) => "| " + r.concat(Array(cols - r.length).fill("")).join(" | ") + " |";
+    const head = headerRow ? rows[0] : Array(cols).fill("");
+    const body = headerRow ? rows.slice(1) : rows;
+    return [fmt(head), "| " + Array(cols).fill("---").join(" | ") + " |"].concat(body.map(fmt)).join("\n");
+  }
+
+  function adfBlocks(nodes, ctx) {
+    const out = [];
+    const push = (x) => { if (x) out.push(x); };
+    (nodes || []).forEach((n) => {
+      const a = n.attrs || {};
+      switch (n.type) {
+        case "paragraph": push(adfInline(n.content, ctx).replace(/[ \t]+\n/g, "\n").trim()); break;
+        case "heading": {
+          const t = adfInline(n.content, ctx).replace(/\s*\n\s*/g, " ").trim();
+          push(t ? "#".repeat(Math.min(6, Math.max(1, a.level || 1))) + " " + t : "");
+          break;
+        }
+        case "bulletList": case "orderedList": case "taskList": push(adfList(n, ctx)); break;
+        case "codeBlock": {
+          const text = (n.content || []).map((c) => c.text || "").join("").replace(/\n+$/, "");
+          const fence = text.includes("```") ? "~~~" : "```";
+          push(fence + (a.language && a.language !== "text" ? a.language : "") + "\n" + text + "\n" + fence);
+          break;
+        }
+        case "blockquote": case "panel": push(quote(adfBlocks(n.content, ctx))); break;
+        case "rule": push("---"); break;
+        case "table": push(adfTable(n, ctx)); break;
+        case "expand": case "nestedExpand":
+          if (a.title && a.title.trim()) push("**" + escapeText(a.title.trim()) + "**");
+          out.push(...adfBlocks(n.content, ctx));
+          break;
+        case "mediaSingle": case "mediaGroup":
+          (n.content || []).forEach((m) => {
+            const ma = m.attrs || {};
+            push(ma.url ? "![" + (ma.alt || "") + "](" + ma.url + ")" : "*[" + (ma.alt || ma.collection || "attachment") + "]*");
+          });
+          break;
+        case "blockCard": push(a.url ? "<" + a.url + ">" : ""); break;
+        case "extension": case "bodiedExtension": {
+          if (a.extensionKey === "plantumlcloud") {
+            const name = (a.parameters.macroParams.filename || {}).value || "diagram";
+            push("**Diagram: " + escapeText(name) + "**");
+            push(a.__puml ? "```plantuml\n" + a.__puml.replace(/\s+$/, "") + "\n```" : "*[PlantUML diagram could not be decoded]*");
+            break;
+          }
+          const nested = a.parameters && a.parameters.nestedContent;
+          if (nested && nested.content) out.push(...adfBlocks(nested.content, ctx));
+          if (n.content) out.push(...adfBlocks(n.content, ctx));
+          break;
+        }
+        case "text": case "hardBreak": case "mention": case "emoji": case "status": case "date": case "inlineCard":
+          push(adfInline([n], ctx)); break;
+        default: // layoutSection, layoutColumn, listItem, unknown containers
+          if (n.content) out.push(...adfBlocks(n.content, ctx));
+      }
+    });
+    return out;
+  }
+
+  function pickRoot(doc, mainOnly) {
+    if (mainOnly) {
+      const candidates = [
+        "#main-content .ak-renderer-document",
+        ".ak-renderer-document",
+        "#main-content",
+        "#content .wiki-content",
+        "article",
+        "main",
+        "[role='main']",
+      ];
+      for (const sel of candidates) {
+        const el = doc.querySelector(sel);
+        if (el && textOf(el).trim()) return el;
+      }
+    }
+    return doc.body;
+  }
+
+  function pageTitle(doc) {
+    const h = doc.querySelector("#heading-title-text, [data-testid='title-text']");
+    const t = (h && textOf(h).trim()) || (doc.title || "").trim();
+    // Confluence appends " - Space - Confluence" style suffixes in <title>
+    return t;
+  }
+
+  async function convert(html, opts) {
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    const adfDoc = opts.useSource ? extractAdf(html) : null;
+    if (adfDoc) await decodeDiagrams(adfDoc);
+    const parts = adfDoc ? adfBlocks(adfDoc.content, {}) : blocks(pickRoot(doc, opts.mainOnly), {});
+    const title = opts.includeTitle ? pageTitle(doc) : "";
+    if (title && !(parts[0] && /^#\s/.test(parts[0]) && parts[0].replace(/^#\s+/, "") === title)) {
+      parts.unshift("# " + escapeText(title));
+    }
+    return parts.join("\n\n").replace(/\n{3,}/g, "\n\n").trim() + "\n";
+  }
+
+  // ---- Minimal Markdown renderer (covers what the converter emits) ----
+  function escHtml(t) {
+    return t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+
+  function mdInline(src) {
+    const codes = [];
+    let t = src.replace(/(`+)\s?([\s\S]*?)\s?\1/g, (m, f, c) => { codes.push(c); return "\u0000" + (codes.length - 1) + "\u0000"; });
+    t = escHtml(t);
+    t = t.replace(/&lt;(\/?)(br|sub|sup)&gt;/g, "<$1$2>");
+    t = t.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, '<img alt="$1" src="$2">');
+    t = t.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+    t = t.replace(/&lt;(https?:[^\s&]+)&gt;/g, '<a href="$1" target="_blank" rel="noopener">$1</a>');
+    t = t.replace(/\*\*([^*]+?)\*\*/g, "<strong>$1</strong>").replace(/(^|[^*\\])\*([^*\s][^*]*?)\*/g, "$1<em>$2</em>").replace(/~~([^~]+?)~~/g, "<del>$1</del>");
+    t = t.replace(/\\([\\*`<_\[\]|])/g, "$1");
+    return t.replace(/\u0000(\d+)\u0000/g, (m, i) => "<code>" + escHtml(codes[+i]) + "</code>");
+  }
+
+  function mdBlocks(lines) {
+    const out = [];
+    let i = 0;
+    const isBlank = (l) => !l.trim();
+    const listRe = /^(\s*)([-*]|\d+\.)\s+(.*)$/;
+    while (i < lines.length) {
+      const line = lines[i];
+      if (isBlank(line)) { i++; continue; }
+      let m;
+      if ((m = line.match(/^(```|~~~)\s*([\w+#-]*)/))) {
+        const body = [];
+        i++;
+        while (i < lines.length && !lines[i].startsWith(m[1])) body.push(lines[i++]);
+        i++;
+        out.push("<pre><code" + (m[2] ? ' class="lang-' + m[2] + '"' : "") + ">" + escHtml(body.join("\n")) + "</code></pre>");
+      } else if ((m = line.match(/^(#{1,6})\s+(.*)$/))) {
+        out.push("<h" + m[1].length + ">" + mdInline(m[2]) + "</h" + m[1].length + ">");
+        i++;
+      } else if (/^-{3,}\s*$/.test(line)) {
+        out.push("<hr>"); i++;
+      } else if (line.startsWith(">")) {
+        const q = [];
+        while (i < lines.length && lines[i].startsWith(">")) q.push(lines[i++].replace(/^>\s?/, ""));
+        out.push("<blockquote>" + mdBlocks(q) + "</blockquote>");
+      } else if (line.startsWith("|") && i + 1 < lines.length && /^\|\s*:?-+/.test(lines[i + 1])) {
+        const cells = (l) => l.replace(/^\||\|\s*$/g, "").split(/(?<!\\)\|/).map((c) => c.trim());
+        const head = cells(line);
+        i += 2;
+        let html = "<table><thead><tr>" + head.map((c) => "<th>" + mdInline(c) + "</th>").join("") + "</tr></thead><tbody>";
+        while (i < lines.length && lines[i].startsWith("|")) {
+          html += "<tr>" + cells(lines[i++]).map((c) => "<td>" + mdInline(c) + "</td>").join("") + "</tr>";
+        }
+        out.push(html + "</tbody></table>");
+      } else if ((m = line.match(listRe))) {
+        const base = m[1].length;
+        const ordered = /\d/.test(m[2]);
+        let html = ordered ? "<ol>" : "<ul>";
+        while (i < lines.length && (m = lines[i].match(listRe)) && m[1].length === base) {
+          const width = m[1].length + m[2].length + 1;
+          const item = [m[3]];
+          i++;
+          while (i < lines.length && !isBlank(lines[i]) && (lines[i].match(/^\s*/)[0].length > base)) item.push(lines[i++].slice(Math.min(width, lines[i - 1].match(/^\s*/)[0].length)));
+          const inner = mdBlocks(item);
+          html += "<li>" + inner.replace(/^<p>([\s\S]*?)<\/p>/, "$1") + "</li>";
+        }
+        out.push(html + (ordered ? "</ol>" : "</ul>"));
+      } else {
+        const para = [];
+        while (i < lines.length && !isBlank(lines[i]) && !/^(```|~~~|#{1,6}\s|>|-{3,}\s*$)/.test(lines[i]) && !(para.length && listRe.test(lines[i]))) para.push(lines[i++]);
+        out.push("<p>" + para.map(mdInline).join("<br>") + "</p>");
+      }
+    }
+    return out.join("\n");
+  }
+
+  function renderMd(md) { return mdBlocks(md.replace(/\r\n?/g, "\n").split("\n")); }
+
+  // ---- UI wiring ----
+  const htmlInput = document.getElementById("htmlInput");
+  const mdOutput = document.getElementById("mdOutput");
+  const dropzone = document.getElementById("dropzone");
+  const filePicker = document.getElementById("filePicker");
+  const fileChips = document.getElementById("fileChips");
+  const msg = document.getElementById("msg");
+  const inputMeta = document.getElementById("inputMeta");
+  const outputMeta = document.getElementById("outputMeta");
+  const copyBtn = document.getElementById("copyBtn");
+  const downloadBtn = document.getElementById("downloadBtn");
+  const downloadAllBtn = document.getElementById("downloadAllBtn");
+  const mainOnly = document.getElementById("mainOnly");
+  const includeTitle = document.getElementById("includeTitle");
+  const useSource = document.getElementById("useSource");
+
+  const mdPreview = document.getElementById("mdPreview");
+  const viewSrc = document.getElementById("viewSrc");
+  const viewPreview = document.getElementById("viewPreview");
+  const openTabBtn = document.getElementById("openTabBtn");
+  let previewing = false;
+
+  function setView(preview) {
+    previewing = preview;
+    viewSrc.classList.toggle("active", !preview);
+    viewPreview.classList.toggle("active", preview);
+    mdOutput.style.display = preview ? "none" : "";
+    mdPreview.style.display = preview ? "block" : "none";
+    if (preview) { mdPreview.innerHTML = renderMd(mdOutput.value); hydrateDiagrams(mdPreview); }
+  }
+  viewSrc.addEventListener("click", () => setView(false));
+  viewPreview.addEventListener("click", () => setView(true));
+  mdOutput.addEventListener("input", () => { if (previewing) { mdPreview.innerHTML = renderMd(mdOutput.value); hydrateDiagrams(mdPreview); } });
+  openTabBtn.addEventListener("click", async () => {
+    const css = "body{font:15px/1.6 -apple-system,Segoe UI,Roboto,sans-serif;max-width:1000px;margin:24px auto;padding:0 16px;color:#24292f;background:#fff}" +
+      "table{border-collapse:collapse}th,td{border:1px solid #d0d7de;padding:4px 10px;vertical-align:top}th{background:#f6f8fa}pre{background:#f6f8fa;padding:10px;overflow:auto;border-radius:6px}" +
+      "code{background:#f6f8fa;padding:1px 5px;border-radius:4px}pre code{padding:0}blockquote{margin:8px 0;padding:0 12px;border-left:4px solid #d0d7de;color:#57606a}img{max-width:100%}h1,h2{border-bottom:1px solid #d0d7de}" +
+      "@media(prefers-color-scheme:dark){body{background:#0d1117;color:#c9d1d9}th,pre,code{background:#161b22}th,td,h1,h2,blockquote{border-color:#30363d}a{color:#58a6ff}}";
+    const holder = document.createElement("div");
+    holder.innerHTML = renderMd(mdOutput.value);
+    await hydrateDiagrams(holder);
+    const page = "<!DOCTYPE html><meta charset=utf-8><title>" + escHtml(mdName((results[current] || {}).name || "preview")) + "</title><style>" + css + ".diagram{overflow:auto;border:1px solid #d0d7de;background:#fff}.diagram-note{color:#57606a;font-size:12px}</style>" + holder.innerHTML;
+    window.open(URL.createObjectURL(new Blob([page], { type: "text/html" })), "_blank");
+  });
+
+  // ---- Optional local diagram helper (./serve.py) ----
+  const renderState = document.getElementById("renderState");
+  const embedBtn = document.getElementById("embedBtn");
+  const helperHelpBtn = document.getElementById("helperHelpBtn");
+  const HELPER = location.protocol.startsWith("http") ? location.origin : "http://127.0.0.1:8765";
+  let helperUp = false;
+  const diagramCache = new Map();
+
+  function renderDiagram(src) {
+    if (!diagramCache.has(src)) {
+      diagramCache.set(src, fetch(HELPER + "/render?format=svg", { method: "POST", body: src })
+        .then((r) => r.text().then((t) => { if (!r.ok) throw new Error(t || r.status); return t; }))
+        .catch((e) => { diagramCache.delete(src); throw e; }));
+    }
+    return diagramCache.get(src);
+  }
+
+  async function hydrateDiagrams(container) {
+    if (!helperUp) return;
+    const blocksEl = Array.from(container.querySelectorAll("pre > code.lang-plantuml"));
+    await Promise.all(blocksEl.map(async (code) => {
+      const pre = code.parentElement;
+      try {
+        const svg = await renderDiagram(code.textContent);
+        const div = document.createElement("div");
+        div.className = "diagram";
+        div.innerHTML = svg;
+        pre.replaceWith(div);
+      } catch (e) {
+        const note = document.createElement("div");
+        note.className = "diagram-note";
+        note.textContent = "Diagram could not be rendered: " + e.message.slice(0, 200);
+        pre.before(note);
+      }
+    }));
+  }
+
+  fetch(HELPER + "/health").then((r) => r.json()).then((j) => {
+    helperUp = !!(j && j.ok);
+    renderState.textContent = helperUp ? "diagram helper: connected" : "diagram helper: not running";
+    renderState.classList.toggle("ok", helperUp);
+    helperHelpBtn.hidden = helperUp;
+    embedBtn.disabled = !helperUp || !results.length;
+    if (helperUp && previewing) setView(true);
+  }).catch(() => {
+    renderState.textContent = "diagram helper: not running";
+    helperHelpBtn.hidden = false;
+  });
+
+  helperHelpBtn.addEventListener("click", () => {
+    // a page can't launch programs itself; give the user the one command to run
+    const cmd = "./start-toolbox.sh";
+    const full = location.protocol === "file:" ? "cd '" + decodeURIComponent(location.pathname).replace(/\/[^/]*$/, "") + "' && " + cmd : "cd <tool-shed folder> && " + cmd;
+    navigator.clipboard.writeText(full).then(
+      () => setMsg("Copied: " + full + " — run it in a terminal, then reload this page."),
+      () => setMsg("Run in a terminal: " + full)
+    );
+  });
+
+  embedBtn.addEventListener("click", async () => {
+    const md = mdOutput.value;
+    const re = /(?:\*\*Diagram: (.+?)\*\*\n\n)?```plantuml\n([\s\S]*?)\n```/g;
+    const found = Array.from(md.matchAll(re));
+    if (!found.length) { setMsg("No PlantUML diagrams in this document."); return; }
+    setMsg("Rendering " + found.length + " diagram(s)…");
+    try {
+      const svgs = await Promise.all(found.map((m) => renderDiagram(m[2])));
+      let i = 0;
+      const out = md.replace(re, (m, name, src) => {
+        const svg = svgs[i++];
+        const uri = "data:image/svg+xml;base64," + btoa(unescape(encodeURIComponent(svg)));
+        return (name ? "**Diagram: " + name + "**\n\n" : "") + "![" + (name || "diagram").replace(/[\[\]]/g, "") + "](" + uri + ")\n\n<details><summary>PlantUML source</summary>\n\n```plantuml\n" + src + "\n```\n\n</details>";
+      });
+      download(mdName(results[current].name).replace(/\.md$/, ".with-diagrams.md"), out);
+      setMsg("Downloaded a self-contained .md (diagrams embedded as images).");
+    } catch (e) {
+      setMsg("Could not render diagrams: " + e.message.slice(0, 200), true);
+    }
+  });
+
+  let loaded = [];   // [{ name, html }]  files read from disk
+  let results = [];  // [{ name, md }]
+  let current = 0;
+
+  function setMsg(text, isError) {
+    msg.textContent = text || "";
+    msg.classList.toggle("error", !!isError);
+  }
+
+  function mdName(name) {
+    return name.replace(/\.(html?|xhtml)$/i, "") + ".md";
+  }
+
+  function showResult(i) {
+    current = i;
+    const r = results[i];
+    mdOutput.value = r ? r.md : "";
+    outputMeta.textContent = r ? r.md.length.toLocaleString() + " chars" : "";
+    fileChips.innerHTML = "";
+    if (results.length > 1) {
+      results.forEach((res, idx) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.textContent = mdName(res.name);
+        b.classList.toggle("active", idx === i);
+        b.addEventListener("click", () => showResult(idx));
+        fileChips.appendChild(b);
+      });
+    }
+    const has = !!r;
+    copyBtn.disabled = downloadBtn.disabled = openTabBtn.disabled = !has;
+    if (previewing) { mdPreview.innerHTML = renderMd(mdOutput.value); hydrateDiagrams(mdPreview); }
+    embedBtn.disabled = !helperUp || !has;
+    downloadAllBtn.disabled = results.length < 2;
+  }
+
+  async function run() {
+    const opts = { mainOnly: mainOnly.checked, includeTitle: includeTitle.checked, useSource: useSource.checked };
+    const sources = loaded.length ? loaded : (htmlInput.value.trim() ? [{ name: "pasted.html", html: htmlInput.value }] : []);
+    if (!sources.length) {
+      results = [];
+      showResult(0);
+      setMsg("Nothing to convert — drop an HTML file or paste HTML first.", true);
+      return;
+    }
+    try {
+      results = [];
+      for (const s of sources) results.push({ name: s.name, md: await convert(s.html, opts) });
+      showResult(0);
+      setMsg("Converted " + results.length + " file" + (results.length > 1 ? "s" : "") + ".");
+    } catch (e) {
+      results = [];
+      showResult(0);
+      setMsg("Conversion failed: " + e.message, true);
+    }
+  }
+
+  function readFiles(fileList) {
+    const files = Array.from(fileList).filter((f) => /\.(html?|xhtml)$/i.test(f.name) || f.type === "text/html");
+    if (!files.length) { setMsg("Please choose .html files.", true); return; }
+    Promise.all(files.map((f) => f.text().then((html) => ({ name: f.name, html })))).then((read) => {
+      loaded = read;
+      const kb = read.reduce((n, f) => n + f.html.length, 0) / 1024;
+      inputMeta.textContent = read.length === 1 ? read[0].name : read.length + " files";
+      htmlInput.value = "";
+      htmlInput.placeholder = read.length + " file(s) loaded (" + Math.round(kb).toLocaleString() + " KB) — click Convert";
+      run();
+    }).catch((e) => setMsg("Could not read file: " + e.message, true));
+  }
+
+  function download(name, text) {
+    const url = URL.createObjectURL(new Blob([text], { type: "text/markdown;charset=utf-8" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  filePicker.addEventListener("change", () => { if (filePicker.files.length) readFiles(filePicker.files); filePicker.value = ""; });
+  ["dragenter", "dragover"].forEach((ev) => dropzone.addEventListener(ev, (e) => { e.preventDefault(); dropzone.classList.add("dragover"); }));
+  ["dragleave", "drop"].forEach((ev) => dropzone.addEventListener(ev, (e) => { e.preventDefault(); dropzone.classList.remove("dragover"); }));
+  dropzone.addEventListener("drop", (e) => { if (e.dataTransfer.files.length) readFiles(e.dataTransfer.files); });
+
+  htmlInput.addEventListener("input", () => {
+    loaded = [];
+    inputMeta.textContent = htmlInput.value ? htmlInput.value.length.toLocaleString() + " chars" : "";
+  });
+
+  document.getElementById("convertBtn").addEventListener("click", run);
+  mainOnly.addEventListener("change", () => { if (results.length) run(); });
+  includeTitle.addEventListener("change", () => { if (results.length) run(); });
+  useSource.addEventListener("change", () => { if (results.length) run(); });
+
+  document.getElementById("clearBtn").addEventListener("click", () => {
+    loaded = [];
+    results = [];
+    htmlInput.value = "";
+    htmlInput.placeholder = "…or paste HTML source here";
+    inputMeta.textContent = "";
+    showResult(0);
+    setMsg("");
+  });
+
+  copyBtn.addEventListener("click", () => {
+    navigator.clipboard.writeText(mdOutput.value).then(
+      () => setMsg("Copied to clipboard."),
+      () => { mdOutput.select(); document.execCommand("copy"); setMsg("Copied to clipboard."); }
+    );
+  });
+  downloadBtn.addEventListener("click", () => {
+    const r = results[current];
+    if (r) download(mdName(r.name), mdOutput.value);
+  });
+  downloadAllBtn.addEventListener("click", () => {
+    results.forEach((r, i) => setTimeout(() => download(mdName(r.name), r.md), i * 250));
+  });
+
+  showResult(0);
+})();
+</script>
+
+</body>
+</html>

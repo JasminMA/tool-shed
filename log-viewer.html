@@ -1,0 +1,1054 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Log Viewer</title>
+<script>if (window.parent !== window) document.documentElement.classList.add("embedded");</script>
+<style>
+  :root {
+    --bg: #0d1117;
+    --panel: #161b22;
+    --border: #30363d;
+    --text: #c9d1d9;
+    --muted: #8b949e;
+    --error: #ff7b72;
+    --error-bg: rgba(255, 123, 114, 0.08);
+    --warn: #d29922;
+    --warn-bg: rgba(210, 153, 34, 0.08);
+    --info: #c9d1d9;
+    --debug: #6e7681;
+    --timestamp: #56d4dd;
+    --thread: #d2a8ff;
+    --logger: #79c0ff;
+    --kv-key: #7ee787;
+    --kv-value: #a5d6ff;
+    --accent: #1f6feb;
+    --search-hit: #ffea00;
+    --input-bg: #0d1117;
+    --btn-bg: #21262d;
+    --accent-hover-bg: rgba(31, 111, 235, 0.1);
+  }
+  :root[data-theme="light"] {
+    --bg: #f6f8fa;
+    --panel: #ffffff;
+    --border: #d0d7de;
+    --text: #24292f;
+    --muted: #6a737d;
+    --error: #d73a49;
+    --error-bg: rgba(215, 58, 73, 0.08);
+    --warn: #9a6700;
+    --warn-bg: rgba(154, 103, 0, 0.08);
+    --info: #24292f;
+    --debug: #6a737d;
+    --timestamp: #0a7ea4;
+    --thread: #8250df;
+    --logger: #0969da;
+    --kv-key: #116329;
+    --kv-value: #0550ae;
+    --accent: #1f6feb;
+    --search-hit: #fff8b8;
+    --input-bg: #ffffff;
+    --btn-bg: #f6f8fa;
+    --accent-hover-bg: #eef6ff;
+  }
+  .theme-toggle {
+    position: fixed;
+    top: 16px;
+    right: 20px;
+    z-index: 10;
+    cursor: pointer;
+    border: 1px solid var(--border);
+    background: var(--panel);
+    color: var(--text);
+    padding: 6px 12px;
+    border-radius: 20px;
+    font-size: 12.5px;
+    font-weight: 500;
+  }
+  * { box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    margin: 0;
+    padding: 24px;
+    background: var(--bg);
+    color: var(--text);
+  }
+  h1 { margin: 0 0 4px; font-size: 22px; }
+  p.subtitle { margin: 0 0 20px; color: var(--muted); }
+
+  .input-panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px;
+    margin-bottom: 16px;
+  }
+  .dropzone {
+    border: 2px dashed var(--border);
+    border-radius: 6px;
+    padding: 10px;
+    text-align: center;
+    color: var(--muted);
+    font-size: 12px;
+    margin-bottom: 8px;
+    transition: background 0.15s, border-color 0.15s;
+  }
+  .dropzone.dragover {
+    background: var(--accent-hover-bg);
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+  textarea {
+    width: 100%;
+    min-height: 140px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12.5px;
+    padding: 8px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    resize: vertical;
+    background: var(--input-bg);
+    color: var(--text);
+  }
+  .filename { color: var(--muted); font-size: 12px; margin-left: 8px; }
+
+  .history-panel {
+    margin-top: 8px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--input-bg);
+    max-height: 220px;
+    overflow-y: auto;
+    display: none;
+  }
+  .history-panel.open { display: block; }
+  .history-empty { color: var(--muted); font-size: 12px; padding: 10px; }
+  .history-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 10px;
+    border-bottom: 1px solid var(--border);
+    cursor: pointer;
+    font-size: 12px;
+  }
+  .history-item:last-child { border-bottom: none; }
+  .history-item:hover { background: var(--accent-hover-bg); }
+  .history-item .history-meta { color: var(--muted); flex: 0 0 auto; white-space: nowrap; }
+  .history-item .history-preview {
+    flex: 1 1 auto;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--text);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  .history-item .history-delete {
+    flex: 0 0 auto;
+    color: var(--muted);
+    padding: 2px 6px;
+    border-radius: 4px;
+  }
+  .history-item .history-delete:hover { color: var(--error); background: var(--error-bg); }
+
+  .toolbar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 16px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 12px;
+  }
+  .toolbar input[type="text"] {
+    flex: 1 1 220px;
+    min-width: 180px;
+    padding: 7px 10px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: var(--input-bg);
+    color: var(--text);
+    font-size: 13px;
+  }
+  button {
+    cursor: pointer;
+    border: 1px solid var(--border);
+    background: var(--btn-bg);
+    color: var(--text);
+    padding: 7px 14px;
+    border-radius: 6px;
+    font-size: 13px;
+    font-weight: 500;
+  }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  button:hover { filter: brightness(1.15); }
+
+  .level-toggles { display: flex; gap: 6px; flex-wrap: wrap; }
+  .level-toggle {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    padding: 5px 10px;
+    border-radius: 14px;
+    border: 1px solid var(--border);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    user-select: none;
+    background: var(--btn-bg);
+    opacity: 0.55;
+  }
+  .level-toggle.active { opacity: 1; }
+  .level-toggle .count { font-weight: 400; color: var(--muted); }
+  .level-toggle[data-level="ERROR"].active { border-color: var(--error); color: var(--error); }
+  .level-toggle[data-level="WARN"].active  { border-color: var(--warn); color: var(--warn); }
+  .level-toggle[data-level="INFO"].active  { border-color: var(--logger); color: var(--info); }
+  .level-toggle[data-level="DEBUG"].active { border-color: var(--muted); color: var(--muted); }
+  .level-toggle[data-level="TRACE"].active { border-color: var(--muted); color: var(--muted); }
+  .level-toggle[data-level="OTHER"].active { border-color: var(--muted); color: var(--muted); }
+
+  #output {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12.5px;
+    overflow-x: auto;
+  }
+  .empty-state { text-align: center; color: var(--muted); padding: 30px 10px; font-size: 14px; }
+
+  .entry {
+    border-radius: 4px;
+    padding: 4px 8px;
+    margin-bottom: 2px;
+    white-space: pre-wrap;
+    word-break: break-word;
+    line-height: 1.5;
+  }
+  .entry.hidden { display: none; }
+  .entry.level-ERROR { background: var(--error-bg); border-left: 3px solid var(--error); }
+  .entry.level-WARN  { background: var(--warn-bg);  border-left: 3px solid var(--warn); }
+  .entry.level-INFO  { border-left: 3px solid transparent; }
+  .entry.level-DEBUG { color: var(--debug); border-left: 3px solid transparent; }
+  .entry.level-TRACE { color: var(--debug); border-left: 3px solid transparent; }
+  .entry.level-OTHER { color: var(--muted); border-left: 3px solid transparent; }
+
+  .lvl-ERROR { color: var(--error); font-weight: 700; }
+  .lvl-WARN  { color: var(--warn); font-weight: 700; }
+  .lvl-INFO  { color: var(--info); font-weight: 700; }
+  .lvl-DEBUG { color: var(--debug); font-weight: 700; }
+  .lvl-TRACE { color: var(--debug); font-weight: 700; }
+  .lvl-OTHER { color: var(--muted); font-weight: 700; }
+
+  .ts { color: var(--timestamp); }
+  .thread { color: var(--thread); }
+  .logger { color: var(--logger); }
+  .kv-key { color: var(--kv-key); }
+  .kv-val { color: var(--kv-value); }
+  mark { background: var(--search-hit); color: #000; border-radius: 2px; padding: 0 1px; }
+  .mk { background: var(--search-hit); color: #000; border-radius: 2px; }
+  .hl { background: #4cc9f0; color: #000; border-radius: 2px; outline: 1px solid #1d8fb3; }
+  .hl.hl-active { background: #ff9f1c; outline: 2px solid #c46a00; }
+  #hlNav { font-size: 12px; color: var(--text); white-space: nowrap; }
+
+  .stacktrace-toggle {
+    display: inline-block;
+    margin-top: 4px;
+    color: var(--accent);
+    cursor: pointer;
+    font-size: 11.5px;
+    font-family: -apple-system, sans-serif;
+    user-select: none;
+  }
+  .stacktrace-body {
+    display: none;
+    color: var(--debug);
+    margin-top: 2px;
+    padding-left: 12px;
+    border-left: 2px solid var(--border);
+  }
+  .stacktrace-body.expanded { display: block; }
+
+  #resultsSummary { color: var(--muted); font-size: 12px; margin-bottom: 8px; }
+
+  /* ---- Shared UI polish ---- */
+  /* inside the toolbox shell the shell already shows the title and theme toggle */
+  html.embedded .theme-toggle, html.embedded h1 { display: none; }
+  html.embedded body { padding-top: 16px; }
+  html.embedded p.subtitle { margin: 0 0 14px; font-size: 13px; }
+  .dropzone { font-size: 13px; padding: 12px; }
+  button:focus-visible, select:focus-visible, textarea:focus-visible, input:focus-visible,
+  .dropzone label:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+</style>
+</head>
+<body>
+
+<button class="theme-toggle" id="themeToggle" type="button">🌙 Dark</button>
+
+<h1>Log Viewer</h1>
+<p class="subtitle">Colorize and explore Spring/Java service logs and Datadog CSV log exports entirely in your browser. No upload, no server, no dependencies.</p>
+
+<div class="input-panel">
+  <div class="dropzone" id="dropzone">
+    Drag &amp; drop a .log/.txt/.csv file here (plain logs or a Datadog CSV export), or <label for="fileInput" style="text-decoration:underline;cursor:pointer;">choose a file</label>
+    <span class="filename" id="filename"></span>
+    <input type="file" id="fileInput" accept=".log,.txt,.csv,text/plain,text/csv" style="display:none;">
+  </div>
+  <textarea id="logInput" placeholder="Paste raw log output here..."></textarea>
+  <div style="margin-top:8px;">
+    <button id="historyToggleBtn">History (<span id="historyCount">0</span>)</button>
+    <button id="historyClearBtn">Clear history</button>
+  </div>
+  <div class="history-panel" id="historyPanel"></div>
+</div>
+
+<div class="toolbar">
+  <button class="primary" id="renderBtn">Render</button>
+  <button id="clearBtn">Clear</button>
+  <button id="expandAllBtn">Expand all stack traces</button>
+  <button id="collapseAllBtn">Collapse all stack traces</button>
+  <button id="sortBtn" title="Cycle: file order → newest first → oldest first">Sort: File order</button>
+  <input type="text" id="searchBox" placeholder="Search / filter log text...">
+  <input type="text" id="highlightBox" placeholder="Highlight text (Enter = next, Shift+Enter = prev)...">
+  <span id="hlNav"></span>
+  <div class="level-toggles" id="levelToggles"></div>
+</div>
+
+<div id="resultsSummary"></div>
+<div id="output">
+  <div class="empty-state">Paste or load a log file above, then click Render.</div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  // ---- Shared theme handling (works standalone and embedded in dev-helper) ----
+  const THEME_KEY = "devhelper-theme";
+  const themeToggle = document.getElementById("themeToggle");
+
+  function applyTheme(theme, broadcast) {
+    document.documentElement.setAttribute("data-theme", theme);
+    themeToggle.textContent = theme === "dark" ? "🌙 Dark" : "☀️ Light";
+    try { localStorage.setItem(THEME_KEY, theme); } catch (e) { /* ignore */ }
+    if (broadcast && window.parent !== window) {
+      window.parent.postMessage({ type: "devhelper-theme", theme }, "*");
+    }
+  }
+
+  let initialTheme = "dark";
+  try { initialTheme = localStorage.getItem(THEME_KEY) || "dark"; } catch (e) { /* ignore */ }
+  applyTheme(initialTheme, false);
+
+  themeToggle.addEventListener("click", () => {
+    const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
+    applyTheme(next, true);
+  });
+
+  window.addEventListener("message", (event) => {
+    const data = event.data;
+    if (data && data.type === "devhelper-theme" && data.theme) {
+      applyTheme(data.theme, false);
+    }
+  });
+
+  const logInput = document.getElementById("logInput");
+  const filenameEl = document.getElementById("filename");
+  const output = document.getElementById("output");
+  const resultsSummary = document.getElementById("resultsSummary");
+  const searchBox = document.getElementById("searchBox");
+  const highlightBox = document.getElementById("highlightBox");
+  const levelTogglesEl = document.getElementById("levelToggles");
+
+  const LEVELS = ["ERROR", "WARN", "INFO", "DEBUG", "TRACE", "OTHER"];
+  let activeLevels = new Set(LEVELS);
+  let parsedEntries = []; // raw parse output, file order, independent of sort/search
+  let currentEntries = []; // parsedEntries after sorting; what's currently rendered
+
+  // ---- Sort by date ----
+  // Cycles: "original" (file order) -> "desc" (newest first) -> "asc" (oldest first) -> "original"
+  let sortMode = "original";
+  const SORT_LABELS = { original: "Sort: File order", desc: "Sort: Newest first ↓", asc: "Sort: Oldest first ↑" };
+  const sortBtn = document.getElementById("sortBtn");
+
+  // Best-effort timestamp -> epoch ms. Handles ISO-8601 (Datadog) and the
+  // "yyyy-MM-dd HH:mm:ss[.,]SSS" Spring Boot format. Logback's bootstrap
+  // lines only carry a time-of-day (no date) and can't be placed on an
+  // absolute timeline, so those - and anything else unparsable - return null
+  // and are sorted to the end, after everything we *can* date.
+  function parseTimestampToMs(ts) {
+    if (!ts) return null;
+    const normalized = ts.trim().replace(" ", "T").replace(",", ".");
+    const parsed = Date.parse(normalized);
+    return isNaN(parsed) ? null : parsed;
+  }
+
+  function sortEntries(entries, mode) {
+    if (mode === "original") return entries;
+    const decorated = entries.map((e, i) => ({ e, i, ms: parseTimestampToMs(e.timestamp) }));
+    decorated.sort((a, b) => {
+      // Unparsable timestamps always sink to the end, in either direction.
+      if (a.ms === null && b.ms === null) return a.i - b.i;
+      if (a.ms === null) return 1;
+      if (b.ms === null) return -1;
+      if (a.ms !== b.ms) return mode === "asc" ? a.ms - b.ms : b.ms - a.ms;
+      return a.i - b.i; // stable tiebreak: keep original relative order
+    });
+    return decorated.map((d) => d.e);
+  }
+
+  // ---- Paste history (last 10 pasted/loaded logs, kept in localStorage) ----
+  const HISTORY_KEY = "logViewer.pasteHistory";
+  const HISTORY_LIMIT = 10;
+  const historyPanel = document.getElementById("historyPanel");
+  const historyCountEl = document.getElementById("historyCount");
+
+  function loadHistory() {
+    try {
+      const raw = localStorage.getItem(HISTORY_KEY);
+      return raw ? JSON.parse(raw) : [];
+    } catch (e) {
+      return [];
+    }
+  }
+
+  function saveHistory(history) {
+    try {
+      localStorage.setItem(HISTORY_KEY, JSON.stringify(history));
+    } catch (e) {
+      // Storage full or unavailable; fail silently.
+    }
+    historyCountEl.textContent = history.length;
+  }
+
+  function addToHistory(text, filename) {
+    const trimmed = (text || "").trim();
+    if (!trimmed) return;
+    let history = loadHistory();
+    // Avoid consecutive duplicate entries.
+    if (history.length && history[0].text === text) return;
+    history.unshift({ text: text, filename: filename || "", ts: Date.now() });
+    if (history.length > HISTORY_LIMIT) history = history.slice(0, HISTORY_LIMIT);
+    saveHistory(history);
+    if (historyPanel.classList.contains("open")) renderHistoryPanel();
+  }
+
+  function formatHistoryTs(ts) {
+    const d = new Date(ts);
+    return d.toLocaleString();
+  }
+
+  function renderHistoryPanel() {
+    const history = loadHistory();
+    historyCountEl.textContent = history.length;
+    if (history.length === 0) {
+      historyPanel.innerHTML = '<div class="history-empty">No saved log pastes yet.</div>';
+      return;
+    }
+    historyPanel.innerHTML = history
+      .map((item, i) => {
+        const preview = escapeHtml(item.text.replace(/\s+/g, " ").slice(0, 120));
+        const label = item.filename ? escapeHtml(item.filename) : formatHistoryTs(item.ts);
+        return (
+          '<div class="history-item" data-index="' + i + '">' +
+          '<span class="history-meta">' + label + '</span>' +
+          '<span class="history-preview">' + preview + '</span>' +
+          '<span class="history-delete" data-index="' + i + '" title="Remove">&times;</span>' +
+          '</div>'
+        );
+      })
+      .join("");
+
+    historyPanel.querySelectorAll(".history-item").forEach((el) => {
+      el.addEventListener("click", (e) => {
+        if (e.target.classList.contains("history-delete")) return;
+        const idx = parseInt(el.getAttribute("data-index"), 10);
+        const item = loadHistory()[idx];
+        if (item) {
+          logInput.value = item.text;
+          filenameEl.textContent = item.filename || "";
+          parseAndRender();
+          historyPanel.classList.remove("open");
+        }
+      });
+    });
+    historyPanel.querySelectorAll(".history-delete").forEach((el) => {
+      el.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const idx = parseInt(el.getAttribute("data-index"), 10);
+        const history = loadHistory();
+        history.splice(idx, 1);
+        saveHistory(history);
+        renderHistoryPanel();
+      });
+    });
+  }
+
+  // ---- File loading helpers (file picker + drag & drop), matching json-diff-tool pattern ----
+  function setupInput() {
+    const fileInput = document.getElementById("fileInput");
+    const dropzone = document.getElementById("dropzone");
+
+    function loadFile(file) {
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        logInput.value = reader.result;
+        filenameEl.textContent = file.name;
+        addToHistory(reader.result, file.name);
+        parseAndRender();
+      };
+      reader.onerror = () => {
+        filenameEl.textContent = "";
+        alert("Could not read file: " + file.name);
+      };
+      reader.readAsText(file);
+    }
+
+    fileInput.addEventListener("change", (e) => {
+      loadFile(e.target.files[0]);
+    });
+
+    dropzone.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      dropzone.classList.add("dragover");
+    });
+    dropzone.addEventListener("dragleave", () => {
+      dropzone.classList.remove("dragover");
+    });
+    dropzone.addEventListener("drop", (e) => {
+      e.preventDefault();
+      dropzone.classList.remove("dragover");
+      const file = e.dataTransfer.files[0];
+      loadFile(file);
+    });
+  }
+
+  // ---- Parsing ----
+  // Standard Spring Boot line: 2026-05-24 13:26:54 [main] INFO  c.v.r.a.SomeApp - message
+  const STANDARD_RE = /^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:[.,]\d+)?)\s+\[([^\]]*)\]\s+(TRACE|DEBUG|INFO|WARN|ERROR)\s+(\S+)\s+-\s?(.*)$/;
+  // Logback bootstrap line: 13:26:41,651 |-INFO in ch.qos.logback.core.ConsoleAppender - message
+  const LOGBACK_RE = /^(\d{2}:\d{2}:\d{2},\d+)\s+\|-(TRACE|DEBUG|INFO|WARN|ERROR)\s+in\s+(\S+)\s+-\s?(.*)$/;
+  // Generic fallback: a bare "LEVEL" token appearing early in the line (covers other log patterns)
+  const GENERIC_LEVEL_RE = /^\S*\s*(TRACE|DEBUG|INFO|WARN|ERROR)\b/;
+
+  const STACKTRACE_LINE_RE = /^\s*(at\s+\S|Caused by:|Suppressed:|\.\.\.\s*\d+\s+more)/;
+  const KV_RE = /\b([A-Za-z_][\w.]*)=(\S+)/g;
+
+  // ---- Datadog CSV export support ----
+  // Datadog's "Export" button on the Log Explorer produces a CSV like:
+  //   Date,Host,Service,Content
+  //   "2026-09-20T06:02:17.561Z","i-0123456789abcdef0","my-service","message text"
+  // Column set/order varies (Status/Message instead of Content, etc.), and quoted
+  // fields can contain embedded commas, escaped quotes (""), and literal newlines
+  // (e.g. flattened stack traces), so this needs a real character-level CSV parser
+  // rather than naive line-splitting.
+  function parseCsv(text) {
+    const rows = [];
+    let row = [];
+    let field = "";
+    let inQuotes = false;
+    let i = 0;
+    const len = text.length;
+    while (i < len) {
+      const c = text[i];
+      if (inQuotes) {
+        if (c === '"') {
+          if (text[i + 1] === '"') {
+            field += '"';
+            i += 2;
+          } else {
+            inQuotes = false;
+            i++;
+          }
+        } else {
+          field += c;
+          i++;
+        }
+      } else if (c === '"') {
+        inQuotes = true;
+        i++;
+      } else if (c === ",") {
+        row.push(field);
+        field = "";
+        i++;
+      } else if (c === "\r") {
+        i++;
+      } else if (c === "\n") {
+        row.push(field);
+        rows.push(row);
+        row = [];
+        field = "";
+        i++;
+      } else {
+        field += c;
+        i++;
+      }
+    }
+    if (field.length || row.length) {
+      row.push(field);
+      rows.push(row);
+    }
+    return rows;
+  }
+
+  function findColumn(header, names) {
+    for (const name of names) {
+      const idx = header.indexOf(name);
+      if (idx !== -1) return idx;
+    }
+    return -1;
+  }
+
+  function detectDatadogCsv(text) {
+    const trimmed = (text || "").replace(/^﻿/, "");
+    const firstLineEnd = trimmed.indexOf("\n");
+    const firstLine = (firstLineEnd === -1 ? trimmed : trimmed.slice(0, firstLineEnd)).trim().toLowerCase();
+    if (firstLine.indexOf(",") === -1 || firstLine.indexOf("date") === -1) return null;
+
+    const rows = parseCsv(trimmed);
+    if (rows.length < 1) return null;
+    const header = rows[0].map((h) => h.trim().toLowerCase());
+    const dateIdx = findColumn(header, ["date", "timestamp", "time"]);
+    const contentIdx = findColumn(header, ["content", "message", "msg"]);
+    if (dateIdx === -1 || contentIdx === -1) return null;
+
+    return {
+      rows: rows.slice(1).filter((r) => r.length > 1 || (r[0] || "").trim() !== ""),
+      dateIdx,
+      hostIdx: findColumn(header, ["host", "hostname"]),
+      serviceIdx: findColumn(header, ["service"]),
+      statusIdx: findColumn(header, ["status", "level", "severity"]),
+      contentIdx,
+    };
+  }
+
+  function levelFromStatus(status) {
+    const s = (status || "").trim().toUpperCase();
+    if (/^(ERROR|CRITICAL|EMERGENCY|ALERT|FATAL|SEVERE)$/.test(s)) return "ERROR";
+    if (/^(WARN|WARNING)$/.test(s)) return "WARN";
+    if (s === "DEBUG") return "DEBUG";
+    if (s === "TRACE") return "TRACE";
+    if (/^(INFO|NOTICE|OK)$/.test(s)) return "INFO";
+    return null;
+  }
+
+  function inferLevelFromContent(content) {
+    if (/\b(ERROR|SEVERE|FATAL|EXCEPTION)\b/i.test(content) || /\bfailed\b/i.test(content)) return "ERROR";
+    if (/\bwarn(ing)?\b/i.test(content)) return "WARN";
+    if (/\bdebug\b/i.test(content)) return "DEBUG";
+    if (/\btrace\b/i.test(content)) return "TRACE";
+    return "INFO";
+  }
+
+  function parseDatadogCsv(csv) {
+    const entries = [];
+    for (const row of csv.rows) {
+      const content = row[csv.contentIdx] || "";
+      const status = csv.statusIdx !== -1 ? row[csv.statusIdx] : "";
+      const level = levelFromStatus(status) || inferLevelFromContent(content);
+      const messageLines = content.replace(/\r\n/g, "\n").split("\n");
+      entries.push({
+        timestamp: (row[csv.dateIdx] || "").trim(),
+        thread: csv.hostIdx !== -1 ? (row[csv.hostIdx] || "").trim() : "",
+        level: level,
+        logger: csv.serviceIdx !== -1 ? (row[csv.serviceIdx] || "").trim() : "",
+        lines: row,
+        messageLines: messageLines,
+      });
+    }
+    return entries;
+  }
+
+  function parseHeader(line) {
+    let m = STANDARD_RE.exec(line);
+    if (m) {
+      return { timestamp: m[1], thread: m[2], level: m[3], logger: m[4], message: m[5] };
+    }
+    m = LOGBACK_RE.exec(line);
+    if (m) {
+      return { timestamp: m[1], thread: "", level: m[2], logger: m[3], message: m[4] };
+    }
+    m = GENERIC_LEVEL_RE.exec(line);
+    if (m) {
+      return { timestamp: "", thread: "", level: m[1], logger: "", message: line };
+    }
+    return null;
+  }
+
+  // Datadog UI copy/paste: blocks separated by blank lines, each being
+  // "Mon DD HH:MM:SS.mmm" / host / service / message (message may span lines).
+  const DD_PASTE_TS_RE = /^([A-Z][a-z]{2})\s+(\d{1,2})\s+(\d{2}:\d{2}:\d{2}(?:\.\d+)?)$/;
+  const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+
+  function parseDatadogPaste(text) {
+    const lines = (text || "").replace(/^\uFEFF/, "").replace(/\r\n/g, "\n").split("\n");
+    const blocks = [];
+    let cur = [];
+    for (const l of lines) {
+      if (DD_PASTE_TS_RE.test(l.trim()) && cur.length) {
+        blocks.push(cur);
+        cur = [];
+      }
+      cur.push(l);
+    }
+    if (cur.length) blocks.push(cur);
+
+    const now = new Date();
+    const entries = [];
+    for (const block of blocks) {
+      while (block.length && block[block.length - 1].trim() === "") block.pop();
+      while (block.length && block[0].trim() === "") block.shift();
+      if (!block.length) continue;
+      if (block.length < 4) return null;
+      const m = DD_PASTE_TS_RE.exec(block[0].trim());
+      const mon = m ? MONTHS.indexOf(m[1].toLowerCase()) : -1;
+      if (mon === -1) return null;
+      let year = now.getFullYear();
+      if (new Date(year, mon, +m[2]).getTime() > now.getTime() + 86400000) year--;
+      const pad = (n) => String(n).padStart(2, "0");
+      const messageLines = block.slice(3);
+      const content = messageLines.join("\n");
+      entries.push({
+        timestamp: year + "-" + pad(mon + 1) + "-" + pad(m[2]) + " " + m[3],
+        thread: block[1].trim(),
+        level: inferLevelFromContent(content),
+        logger: block[2].trim(),
+        lines: block,
+        messageLines: messageLines,
+      });
+    }
+    return entries.length ? entries : null;
+  }
+
+  function parseLog(text) {
+    const csv = detectDatadogCsv(text);
+    if (csv) return parseDatadogCsv(csv);
+    const ddPaste = parseDatadogPaste(text);
+    if (ddPaste) return ddPaste;
+
+    const lines = (text || "").replace(/\r\n/g, "\n").split("\n");
+    const entries = [];
+    let current = null;
+
+    for (const line of lines) {
+      if (line.trim() === "" && current === null) continue;
+      const header = parseHeader(line);
+      if (header) {
+        if (current) entries.push(current);
+        current = {
+          timestamp: header.timestamp,
+          thread: header.thread,
+          level: header.level,
+          logger: header.logger,
+          lines: [line],
+          messageLines: [header.message],
+        };
+      } else if (current) {
+        current.lines.push(line);
+        current.messageLines.push(line);
+      } else {
+        // No header seen yet; treat as an OTHER entry so nothing is dropped.
+        current = { timestamp: "", thread: "", level: "OTHER", logger: "", lines: [line], messageLines: [line] };
+      }
+    }
+    if (current) entries.push(current);
+    return entries;
+  }
+
+  function escapeHtml(str) {
+    const div = document.createElement("div");
+    div.textContent = str;
+    return div.innerHTML;
+  }
+
+  function escapeRegex(str) {
+    return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  }
+
+  function findRanges(text, term, cls) {
+    const out = [];
+    if (!term) return out;
+    const re = new RegExp(escapeRegex(term), "ig");
+    let m;
+    while ((m = re.exec(text)) !== null) {
+      if (m[0].length === 0) { re.lastIndex++; continue; }
+      out.push([m.index, m.index + m[0].length, cls]);
+    }
+    return out;
+  }
+
+  // Matches are computed on the raw text (not the HTML) so terms that span
+  // key=value tokens still match, then the line is emitted as segments whose
+  // classes are the union of kv-key/kv-val/mk (search)/hl (highlight).
+  function highlightKvAndSearch(text, searchTerm, highlightTerm) {
+    const ranges = [];
+    const kvRe = /\b([A-Za-z_][\w.]*)=(\S+)/g;
+    let m;
+    while ((m = kvRe.exec(text)) !== null) {
+      const keyEnd = m.index + m[1].length;
+      ranges.push([m.index, keyEnd, "kv-key"]);
+      ranges.push([keyEnd + 1, m.index + m[0].length, "kv-val"]);
+    }
+    ranges.push(...findRanges(text, searchTerm, "mk"));
+    ranges.push(...findRanges(text, highlightTerm, "hl"));
+    if (!ranges.length) return escapeHtml(text);
+
+    const points = new Set([0, text.length]);
+    for (const r of ranges) { points.add(r[0]); points.add(r[1]); }
+    const sorted = Array.from(points).sort((x, y) => x - y);
+    let html = "";
+    for (let i = 0; i < sorted.length - 1; i++) {
+      const a = sorted[i], b = sorted[i + 1];
+      const classes = [];
+      for (const r of ranges) if (r[0] <= a && r[1] >= b) classes.push(r[2]);
+      const chunk = escapeHtml(text.slice(a, b));
+      html += classes.length ? '<span class="' + classes.join(" ") + '">' + chunk + "</span>" : chunk;
+    }
+    return html;
+  }
+
+  function buildEntryHtml(entry, index, searchTerm, highlightTerm) {
+    const level = LEVELS.includes(entry.level) ? entry.level : "OTHER";
+    const headerParts = [];
+    if (entry.timestamp) headerParts.push('<span class="ts">' + escapeHtml(entry.timestamp) + "</span>");
+    if (entry.thread) headerParts.push('<span class="thread">[' + escapeHtml(entry.thread) + "]</span>");
+    headerParts.push('<span class="lvl-' + level + '">' + escapeHtml(entry.level || "") + "</span>");
+    if (entry.logger) headerParts.push('<span class="logger">' + escapeHtml(entry.logger) + "</span>");
+
+    const firstLine = entry.messageLines[0] || "";
+    const rest = entry.messageLines.slice(1);
+
+    // Split rest into non-stacktrace continuation lines and stacktrace lines
+    const bodyLines = [];
+    const stackLines = [];
+    for (const l of rest) {
+      if (STACKTRACE_LINE_RE.test(l) || stackLines.length > 0) {
+        stackLines.push(l);
+      } else {
+        bodyLines.push(l);
+      }
+    }
+
+    let html = '<div class="entry level-' + level + '" data-level="' + level + '" data-index="' + index + '">';
+    html += headerParts.join(" ") + (headerParts.length ? " - " : "") + highlightKvAndSearch(firstLine, searchTerm, highlightTerm);
+    if (bodyLines.length) {
+      html += "\n" + bodyLines.map((l) => highlightKvAndSearch(l, searchTerm, highlightTerm)).join("\n");
+    }
+    if (stackLines.length) {
+      html += '<div class="stacktrace-toggle" data-target="stack-' + index + '">&#9654; ' + stackLines.length + ' stack trace line' + (stackLines.length === 1 ? "" : "s") + ' (click to expand)</div>';
+      html += '<div class="stacktrace-body" id="stack-' + index + '">' + stackLines.map((l) => highlightKvAndSearch(l, searchTerm, highlightTerm)).join("\n") + "</div>";
+    }
+    html += "</div>";
+    return html;
+  }
+
+  function computeCounts(entries) {
+    const counts = { ERROR: 0, WARN: 0, INFO: 0, DEBUG: 0, TRACE: 0, OTHER: 0 };
+    for (const e of entries) {
+      const level = LEVELS.includes(e.level) ? e.level : "OTHER";
+      counts[level]++;
+    }
+    return counts;
+  }
+
+  function renderLevelToggles(counts) {
+    levelTogglesEl.innerHTML = "";
+    for (const level of LEVELS) {
+      const btn = document.createElement("div");
+      btn.className = "level-toggle" + (activeLevels.has(level) ? " active" : "");
+      btn.setAttribute("data-level", level);
+      btn.innerHTML = level + ' <span class="count">' + counts[level] + "</span>";
+      btn.addEventListener("click", () => {
+        if (activeLevels.has(level)) {
+          activeLevels.delete(level);
+        } else {
+          activeLevels.add(level);
+        }
+        applyFilters();
+        btn.classList.toggle("active");
+      });
+      levelTogglesEl.appendChild(btn);
+    }
+  }
+
+  // Full pipeline: re-parse the raw text (expensive for large Datadog CSV
+  // exports - tens of thousands of rows), re-sort, then render. Only call
+  // this when the underlying log text has actually changed (Render click,
+  // file load, history load) - not on every search keystroke or sort click,
+  // both of which can reuse already-parsed entries.
+  function parseAndRender() {
+    parsedEntries = parseLog(logInput.value);
+    resortAndRender();
+  }
+
+  // Re-sort already-parsed entries and render. Use this (instead of
+  // parseAndRender) when only the sort mode changed.
+  function resortAndRender() {
+    currentEntries = sortEntries(parsedEntries, sortMode);
+    renderOutput(true);
+  }
+
+  // Rebuild the DOM from currentEntries (no re-parse, no re-sort). Pass
+  // rebuildToggles=false for search-input updates, since the level counts
+  // don't change when the search term changes.
+  function renderOutput(rebuildToggles) {
+    const entries = currentEntries;
+
+    if (entries.length === 0) {
+      output.innerHTML = '<div class="empty-state">Paste or load a log file above, then click Render.</div>';
+      resultsSummary.textContent = "";
+      levelTogglesEl.innerHTML = "";
+      return;
+    }
+
+    if (rebuildToggles) {
+      renderLevelToggles(computeCounts(entries));
+    }
+
+    const searchTerm = searchBox.value.trim();
+    const highlightTerm = highlightBox.value.trim();
+    let html = "";
+    entries.forEach((entry, i) => {
+      html += buildEntryHtml(entry, i, searchTerm, highlightTerm);
+    });
+    output.innerHTML = html;
+
+    resultsSummary.textContent = entries.length + " log entr" + (entries.length === 1 ? "y" : "ies") + " parsed.";
+
+    output.querySelectorAll(".stacktrace-toggle").forEach((el) => {
+      el.addEventListener("click", () => {
+        const target = document.getElementById(el.getAttribute("data-target"));
+        const expanded = target.classList.toggle("expanded");
+        el.innerHTML = (expanded ? "&#9660; " : "&#9654; ") + el.textContent.replace(/^[▶▼]\s*/, "");
+      });
+    });
+
+    applyFilters();
+  }
+
+  function applyFilters() {
+    const searchTerm = searchBox.value.trim().toLowerCase();
+    const entryEls = output.querySelectorAll(".entry");
+    let visibleCount = 0;
+    entryEls.forEach((el) => {
+      const level = el.getAttribute("data-level");
+      const idx = parseInt(el.getAttribute("data-index"), 10);
+      const entry = currentEntries[idx];
+      const levelMatch = activeLevels.has(level);
+      const textMatch = !searchTerm || (entry && entry.lines.join("\n").toLowerCase().includes(searchTerm));
+      const visible = levelMatch && textMatch;
+      el.classList.toggle("hidden", !visible);
+      if (visible) visibleCount++;
+    });
+    if (currentEntries.length) {
+      resultsSummary.textContent = visibleCount + " of " + currentEntries.length + " log entries shown.";
+    }
+  }
+
+  // ---- Wiring ----
+  setupInput();
+  historyCountEl.textContent = loadHistory().length;
+  document.getElementById("renderBtn").addEventListener("click", () => {
+    addToHistory(logInput.value, filenameEl.textContent);
+    parseAndRender();
+  });
+  document.getElementById("historyToggleBtn").addEventListener("click", () => {
+    const isOpen = historyPanel.classList.toggle("open");
+    if (isOpen) renderHistoryPanel();
+  });
+  document.getElementById("historyClearBtn").addEventListener("click", () => {
+    saveHistory([]);
+    renderHistoryPanel();
+  });
+  document.getElementById("clearBtn").addEventListener("click", () => {
+    logInput.value = "";
+    filenameEl.textContent = "";
+    parsedEntries = [];
+    currentEntries = [];
+    output.innerHTML = '<div class="empty-state">Paste or load a log file above, then click Render.</div>';
+    resultsSummary.textContent = "";
+    levelTogglesEl.innerHTML = "";
+  });
+  document.getElementById("expandAllBtn").addEventListener("click", () => {
+    output.querySelectorAll(".stacktrace-body").forEach((el) => el.classList.add("expanded"));
+    output.querySelectorAll(".stacktrace-toggle").forEach((el) => {
+      el.innerHTML = el.innerHTML.replace("&#9654;", "&#9660;");
+    });
+  });
+  document.getElementById("collapseAllBtn").addEventListener("click", () => {
+    output.querySelectorAll(".stacktrace-body").forEach((el) => el.classList.remove("expanded"));
+    output.querySelectorAll(".stacktrace-toggle").forEach((el) => {
+      el.innerHTML = el.innerHTML.replace("&#9660;", "&#9654;");
+    });
+  });
+  sortBtn.addEventListener("click", () => {
+    sortMode = sortMode === "original" ? "desc" : sortMode === "desc" ? "asc" : "original";
+    sortBtn.textContent = SORT_LABELS[sortMode];
+    if (parsedEntries.length) resortAndRender();
+  });
+  // Debounced: for large logs (e.g. 50k-row Datadog exports), re-rendering
+  // on every keystroke was the main source of lag. Waiting for a short pause
+  // in typing, and reusing already-parsed/sorted entries (no re-parse, no
+  // level-toggle rebuild), keeps typing responsive.
+  let searchDebounceTimer = null;
+  let pendingRender = false;
+  [searchBox, highlightBox].forEach((box) => box.addEventListener("input", () => {
+    clearTimeout(searchDebounceTimer);
+    pendingRender = true;
+    searchDebounceTimer = setTimeout(() => {
+      pendingRender = false;
+      hlIndex = -1;
+      if (currentEntries.length) renderOutput(false);
+      updateHlNav();
+    }, 200);
+  }));
+  // ---- Highlight navigation (Enter / Shift+Enter) ----
+  let hlIndex = -1;
+  function visibleHighlights() {
+    // A match can be split into adjacent segments (kv coloring); count the
+    // first segment of each run only.
+    return Array.from(output.querySelectorAll(".hl")).filter((el) => {
+      const prev = el.previousSibling;
+      const continues = prev && prev.nodeType === 1 && prev.classList.contains("hl");
+      return !continues && !el.closest(".entry.hidden");
+    });
+  }
+  function updateHlNav() {
+    const hits = visibleHighlights();
+    const nav = document.getElementById("hlNav");
+    nav.textContent = highlightBox.value.trim() ? (hits.length ? (hlIndex + 1) + " / " + hits.length : "0 matches") : "";
+  }
+  function gotoHighlight(step) {
+    const hits = visibleHighlights();
+    if (!hits.length) { hlIndex = -1; updateHlNav(); return; }
+    hlIndex = hlIndex < 0 ? (step > 0 ? 0 : hits.length - 1) : (hlIndex + step + hits.length) % hits.length;
+    output.querySelectorAll(".hl-active").forEach((el) => el.classList.remove("hl-active"));
+    const el = hits[hlIndex];
+    const stack = el.closest(".stacktrace-body");
+    if (stack && !stack.classList.contains("expanded")) {
+      stack.classList.add("expanded");
+      const toggle = stack.previousElementSibling;
+      if (toggle) toggle.innerHTML = toggle.innerHTML.replace("&#9654;", "&#9660;").replace("\u25B6", "\u25BC");
+    }
+    for (let n = el; n && n.nodeType === 1 && n.classList.contains("hl"); n = n.nextSibling) n.classList.add("hl-active");
+    el.scrollIntoView({ block: "center", behavior: "smooth" });
+    updateHlNav();
+  }
+  highlightBox.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    clearTimeout(searchDebounceTimer);
+    if (pendingRender) { renderOutput(false); pendingRender = false; hlIndex = -1; }
+    gotoHighlight(e.shiftKey ? -1 : 1);
+  });
+
+})();
+</script>
+
+</body>
+</html>

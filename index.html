@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Toolshed</title>
+<style>
+  :root {
+    --bg: #f6f8fa;
+    --panel: #ffffff;
+    --border: #d0d7de;
+    --text: #24292f;
+    --muted: #6a737d;
+    --accent: #1f6feb;
+    --hover: rgba(31, 111, 235, 0.08);
+    --active-bg: rgba(31, 111, 235, 0.12);
+    --input-bg: #ffffff;
+  }
+  :root[data-theme="dark"] {
+    --bg: #0d1117;
+    --panel: #161b22;
+    --border: #30363d;
+    --text: #c9d1d9;
+    --muted: #8b949e;
+    --accent: #1f6feb;
+    --hover: rgba(177, 186, 196, 0.08);
+    --active-bg: rgba(56, 139, 253, 0.15);
+    --input-bg: #0d1117;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    display: flex;
+    transition: background 0.15s, color 0.15s;
+  }
+  svg.icon {
+    width: 18px; height: 18px; flex: 0 0 18px;
+    fill: none; stroke: currentColor; stroke-width: 2;
+    stroke-linecap: round; stroke-linejoin: round;
+  }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  /* ---- Sidebar ---- */
+  .sidebar {
+    flex: 0 0 232px;
+    width: 232px;
+    display: flex;
+    flex-direction: column;
+    border-right: 1px solid var(--border);
+    background: var(--bg);
+    transition: width 0.15s, flex-basis 0.15s;
+    min-height: 0;
+  }
+  .brand {
+    display: flex; align-items: center; gap: 10px;
+    padding: 16px 16px 12px;
+    white-space: nowrap; overflow: hidden;
+  }
+  .brand .logo {
+    width: 30px; height: 30px; flex: 0 0 30px; border-radius: 8px;
+    background: var(--accent); color: #fff;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .brand .logo svg.icon { width: 16px; height: 16px; flex-basis: 16px; }
+  .brand-name { font-size: 15px; font-weight: 600; line-height: 1.2; }
+  .brand-sub { font-size: 12px; color: var(--muted); }
+
+  .search {
+    margin: 0 12px 8px;
+    display: flex; align-items: center; gap: 8px;
+    border: 1px solid var(--border); border-radius: 6px;
+    background: var(--input-bg); color: var(--muted);
+    padding: 0 8px;
+  }
+  .search:focus-within { border-color: var(--accent); }
+  .search svg.icon { width: 15px; height: 15px; flex-basis: 15px; }
+  .search input {
+    flex: 1; min-width: 0; border: none; outline: none; background: transparent;
+    color: var(--text); font: inherit; font-size: 13px; padding: 7px 0;
+  }
+  .search kbd {
+    font-family: inherit; font-size: 11px; color: var(--muted);
+    border: 1px solid var(--border); border-radius: 4px; padding: 0 5px;
+  }
+
+  nav.tools { flex: 1 1 auto; overflow-y: auto; padding: 4px 8px 8px; }
+  .group-label {
+    font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em;
+    color: var(--muted); padding: 12px 8px 4px; white-space: nowrap;
+  }
+  .tool {
+    width: 100%;
+    display: flex; align-items: center; gap: 10px;
+    border: none; background: transparent; color: var(--muted);
+    font: inherit; font-size: 13.5px; font-weight: 500; text-align: left;
+    padding: 7px 8px; border-radius: 6px; cursor: pointer;
+    white-space: nowrap; overflow: hidden;
+    position: relative;
+  }
+  .tool[hidden], .group-label[hidden], .no-match[hidden] { display: none; }
+  .tool:hover { background: var(--hover); color: var(--text); }
+  .tool[aria-current="page"] { background: var(--active-bg); color: var(--text); font-weight: 600; }
+  .tool[aria-current="page"]::before {
+    content: ""; position: absolute; left: 0; top: 6px; bottom: 6px;
+    width: 3px; border-radius: 2px; background: var(--accent);
+  }
+  .tool[aria-current="page"] svg.icon { color: var(--accent); }
+  .no-match { font-size: 13px; color: var(--muted); padding: 8px; }
+
+  .sidebar-footer {
+    display: flex; gap: 6px; padding: 10px 12px;
+    border-top: 1px solid var(--border);
+  }
+  .footer-btn {
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+    border: 1px solid var(--border); background: var(--panel); color: var(--text);
+    font: inherit; font-size: 13px; font-weight: 500;
+    padding: 6px 10px; border-radius: 6px; cursor: pointer;
+  }
+  .footer-btn:hover { background: var(--hover); }
+  #themeToggle { flex: 1; }
+  #collapseBtn svg.icon { transition: transform 0.15s; }
+
+  /* collapsed: icons only */
+  body.collapsed .sidebar { flex-basis: 60px; width: 60px; }
+  body.collapsed .brand { padding: 16px 15px 12px; }
+  body.collapsed .brand-text,
+  body.collapsed .search,
+  body.collapsed .group-label,
+  body.collapsed .tool-name,
+  body.collapsed .no-match,
+  body.collapsed #themeToggle .label { display: none; }
+  body.collapsed .tool { justify-content: center; padding: 9px 0; }
+  body.collapsed .sidebar-footer { flex-direction: column; padding: 10px 8px; }
+  body.collapsed #collapseBtn svg.icon { transform: rotate(180deg); }
+
+  /* ---- Main area ---- */
+  main { flex: 1 1 auto; min-width: 0; background: var(--panel); position: relative; }
+  main iframe {
+    position: absolute; inset: 0;
+    width: 100%; height: 100%; border: none; display: none;
+    background: var(--panel);
+  }
+  main iframe.active { display: block; }
+</style>
+</head>
+<body>
+
+<aside class="sidebar">
+  <div class="brand">
+    <div class="logo" id="logo"></div>
+    <div class="brand-text">
+      <div class="brand-name">Toolshed</div>
+      <div class="brand-sub">Everyday dev utilities</div>
+    </div>
+  </div>
+  <label class="search" id="searchBox">
+    <span id="searchIcon"></span>
+    <input type="search" id="toolSearch" placeholder="Find a tool" aria-label="Find a tool" autocomplete="off">
+    <kbd>/</kbd>
+  </label>
+  <nav class="tools" id="toolNav" aria-label="Tools"></nav>
+  <div class="sidebar-footer">
+    <button class="footer-btn" id="themeToggle" type="button"></button>
+    <button class="footer-btn" id="collapseBtn" type="button" aria-label="Collapse sidebar" title="Collapse sidebar"></button>
+  </div>
+</aside>
+
+<main id="toolHost"></main>
+
+<script>
+(function () {
+  "use strict";
+
+  // ---- Tool registry: add a new tool with one entry here ----
+  // group: sidebar heading; icon: key in ICONS; desc: tooltip + search text
+  const TOOLS = [
+    { id: "text-diff",  name: "Text Diff",  file: "text-diff.html",  group: "Compare & format", icon: "diff", desc: "Compare any two texts or files" },
+    { id: "json-tools", name: "JSON Tools", file: "json-tools.html", group: "Compare & format", icon: "json", desc: "Format, colorize and minify JSON" },
+    { id: "log-viewer", name: "Log Viewer", file: "log-viewer.html", group: "Logs",             icon: "logs", desc: "Colorize Spring/Java logs and Datadog CSV exports" },
+    { id: "html-to-md", name: "HTML → MD",  file: "html-to-md.html", group: "Convert",          icon: "code", desc: "Confluence/HTML pages to Markdown, PlantUML diagrams included" },
+    { id: "md-to-pdf",  name: "MD → PDF",   file: "md-to-pdf.html",  group: "Convert",          icon: "file", desc: "Markdown to PDF via the print dialog" },
+  ];
+
+  // Static SVG path data (constants only, never user input)
+  const ICONS = {
+    logo:   ["M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"],
+    diff:   ["M8 3v14", "M4 13l4 4 4-4", "M16 21V7", "M12 11l4-4 4 4"],
+    json:   ["M8 3H7a2 2 0 0 0-2 2v5a2 2 0 0 1-2 2 2 2 0 0 1 2 2v5a2 2 0 0 0 2 2h1", "M16 3h1a2 2 0 0 1 2 2v5a2 2 0 0 0 2 2 2 2 0 0 0-2 2v5a2 2 0 0 1-2 2h-1"],
+    logs:   ["M8 6h13", "M8 12h13", "M8 18h13", "M3 6h.01", "M3 12h.01", "M3 18h.01"],
+    code:   ["M16 18l6-6-6-6", "M8 6l-6 6 6 6"],
+    file:   ["M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z", "M14 2v6h6", "M16 13H8", "M16 17H8"],
+    search: ["M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16z", "M21 21l-4.35-4.35"],
+    moon:   ["M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"],
+    sun:    ["M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10z", "M12 1v2", "M12 21v2", "M4.22 4.22l1.42 1.42", "M18.36 18.36l1.42 1.42", "M1 12h2", "M21 12h2", "M4.22 19.78l1.42-1.42", "M18.36 5.64l1.42-1.42"],
+    chevron:["M15 18l-6-6 6-6"],
+  };
+  const SVG_NS = "http://www.w3.org/2000/svg";
+  function icon(name) {
+    const svg = document.createElementNS(SVG_NS, "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("class", "icon");
+    svg.setAttribute("aria-hidden", "true");
+    ICONS[name].forEach((d) => {
+      const p = document.createElementNS(SVG_NS, "path");
+      p.setAttribute("d", d);
+      svg.appendChild(p);
+    });
+    return svg;
+  }
+
+  function store(key, value) { try { localStorage.setItem(key, value); } catch (e) { /* ignore */ } }
+  function load(key) { try { return localStorage.getItem(key); } catch (e) { return null; } }
+
+  const host = document.getElementById("toolHost");
+  const nav = document.getElementById("toolNav");
+  const search = document.getElementById("toolSearch");
+  const themeToggle = document.getElementById("themeToggle");
+  const collapseBtn = document.getElementById("collapseBtn");
+  document.getElementById("logo").appendChild(icon("logo"));
+  document.getElementById("searchIcon").appendChild(icon("search"));
+  collapseBtn.appendChild(icon("chevron"));
+
+  // ---- Build the sidebar ----
+  const buttons = new Map();   // id -> nav button
+  const frames = new Map();    // id -> iframe (created on first visit)
+  const groupLabels = [];
+  let lastGroup = null;
+  TOOLS.forEach((tool) => {
+    if (tool.group !== lastGroup) {
+      const label = document.createElement("div");
+      label.className = "group-label";
+      label.textContent = tool.group;
+      label.dataset.group = tool.group;
+      nav.appendChild(label);
+      groupLabels.push(label);
+      lastGroup = tool.group;
+    }
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "tool";
+    btn.dataset.id = tool.id;
+    btn.title = tool.name + " — " + tool.desc;
+    btn.appendChild(icon(tool.icon));
+    const name = document.createElement("span");
+    name.className = "tool-name";
+    name.textContent = tool.name;
+    btn.appendChild(name);
+    btn.addEventListener("click", () => { location.hash = tool.id; });
+    nav.appendChild(btn);
+    buttons.set(tool.id, btn);
+  });
+  const noMatch = document.createElement("div");
+  noMatch.className = "no-match";
+  noMatch.textContent = "No tools match.";
+  noMatch.hidden = true;
+  nav.appendChild(noMatch);
+
+  // ---- Theme: single source of truth, synced into every tool iframe ----
+  const THEME_KEY = "devhelper-theme";
+  let currentTheme = load(THEME_KEY) === "light" ? "light" : "dark";
+
+  function sendTheme(frame) {
+    if (frame && frame.contentWindow) {
+      frame.contentWindow.postMessage({ type: "devhelper-theme", theme: currentTheme }, "*");
+    }
+  }
+  function applyTheme(theme) {
+    currentTheme = theme;
+    document.documentElement.setAttribute("data-theme", theme);
+    themeToggle.replaceChildren(icon(theme === "dark" ? "moon" : "sun"));
+    const label = document.createElement("span");
+    label.className = "label";
+    label.textContent = theme === "dark" ? "Dark" : "Light";
+    themeToggle.appendChild(label);
+    themeToggle.title = "Switch to " + (theme === "dark" ? "light" : "dark") + " theme";
+    store(THEME_KEY, theme);
+    frames.forEach(sendTheme);
+  }
+  applyTheme(currentTheme);
+  themeToggle.addEventListener("click", () => applyTheme(currentTheme === "dark" ? "light" : "dark"));
+
+  // accept theme messages only from our own tool iframes, and only valid values
+  window.addEventListener("message", (event) => {
+    const fromTool = Array.from(frames.values()).some((f) => f.contentWindow === event.source);
+    const data = event.data;
+    if (!fromTool || !data || data.type !== "devhelper-theme") return;
+    if ((data.theme === "dark" || data.theme === "light") && data.theme !== currentTheme) {
+      applyTheme(data.theme);
+    }
+  });
+
+  // ---- Switching tools (URL hash = tool id, so tools can be bookmarked) ----
+  const LAST_KEY = "toolshed-last-tool";
+  function activate(id) {
+    const tool = TOOLS.find((t) => t.id === id) || TOOLS.find((t) => t.id === load(LAST_KEY)) || TOOLS[0];
+    if (!frames.has(tool.id)) {
+      const frame = document.createElement("iframe");
+      frame.title = tool.name;
+      frame.addEventListener("load", () => sendTheme(frame));
+      frame.src = tool.file;
+      host.appendChild(frame);
+      frames.set(tool.id, frame);
+    }
+    frames.forEach((f, fid) => f.classList.toggle("active", fid === tool.id));
+    buttons.forEach((b, bid) => {
+      if (bid === tool.id) b.setAttribute("aria-current", "page");
+      else b.removeAttribute("aria-current");
+    });
+    document.title = tool.name + " · Toolshed";
+    store(LAST_KEY, tool.id);
+    return tool;
+  }
+  window.addEventListener("hashchange", () => activate(location.hash.slice(1)));
+  const first = activate(location.hash.slice(1));
+  if (location.hash.slice(1) !== first.id) history.replaceState(null, "", "#" + first.id);
+
+  // ---- Search / quick switch ----
+  function visibleButtons() { return Array.from(buttons.values()).filter((b) => !b.hidden); }
+  function resetSearch() {
+    search.value = "";
+    search.dispatchEvent(new Event("input"));
+    search.blur();
+  }
+  search.addEventListener("input", () => {
+    const q = search.value.trim().toLowerCase();
+    TOOLS.forEach((t) => {
+      const hay = (t.name + " " + t.desc + " " + t.group).toLowerCase();
+      buttons.get(t.id).hidden = q !== "" && !hay.includes(q);
+    });
+    groupLabels.forEach((label) => {
+      label.hidden = !TOOLS.some((t) => t.group === label.dataset.group && !buttons.get(t.id).hidden);
+    });
+    noMatch.hidden = visibleButtons().length > 0;
+  });
+  search.addEventListener("keydown", (e) => {
+    const list = visibleButtons();
+    if (e.key === "Enter" && list.length) {
+      list[0].click();
+      resetSearch();
+    } else if (e.key === "ArrowDown" && list.length) {
+      e.preventDefault();
+      list[0].focus();
+    } else if (e.key === "Escape") {
+      resetSearch();
+    }
+  });
+
+  // Up/Down arrows move between tools in the sidebar
+  nav.addEventListener("keydown", (e) => {
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    const list = visibleButtons();
+    const i = list.indexOf(document.activeElement);
+    if (i === -1) return;
+    e.preventDefault();
+    const next = list[i + (e.key === "ArrowDown" ? 1 : -1)];
+    if (next) next.focus();
+    else if (e.key === "ArrowUp" && !document.body.classList.contains("collapsed")) search.focus();
+  });
+
+  // "/" or Ctrl/Cmd+K focuses the search (only while focus is in the shell, not inside a tool)
+  document.addEventListener("keydown", (e) => {
+    const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
+    if ((e.key === "k" && (e.ctrlKey || e.metaKey)) || (e.key === "/" && !typing)) {
+      e.preventDefault();
+      setCollapsed(false);
+      search.focus();
+      search.select();
+    }
+  });
+
+  // ---- Collapse to icons only ----
+  const COLLAPSE_KEY = "toolshed-sidebar";
+  function setCollapsed(collapsed) {
+    document.body.classList.toggle("collapsed", collapsed);
+    const label = collapsed ? "Expand sidebar" : "Collapse sidebar";
+    collapseBtn.setAttribute("aria-label", label);
+    collapseBtn.title = label;
+    store(COLLAPSE_KEY, collapsed ? "collapsed" : "expanded");
+  }
+  setCollapsed(load(COLLAPSE_KEY) === "collapsed");
+  collapseBtn.addEventListener("click", () => setCollapsed(!document.body.classList.contains("collapsed")));
+})();
+</script>
+
+</body>
+</html>

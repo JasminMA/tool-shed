@@ -1,0 +1,550 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Text Diff</title>
+<script>if (window.parent !== window) document.documentElement.classList.add("embedded");</script>
+<style>
+  :root {
+    --bg: #f6f8fa;
+    --panel: #ffffff;
+    --border: #d0d7de;
+    --text: #24292f;
+    --muted: #6a737d;
+    --accent: #1f6feb;
+    --accent-hover-bg: #eef6ff;
+    --added-bg: #e6ffed;
+    --added-strong: #acf2bd;
+    --added-border: #34d058;
+    --removed-bg: #ffeef0;
+    --removed-strong: #fdb8c0;
+    --removed-border: #d73a49;
+    --input-bg: #ffffff;
+    --gutter-bg: #f6f8fa;
+  }
+  :root[data-theme="dark"] {
+    --bg: #0d1117;
+    --panel: #161b22;
+    --border: #30363d;
+    --text: #c9d1d9;
+    --muted: #8b949e;
+    --accent: #1f6feb;
+    --accent-hover-bg: rgba(31, 111, 235, 0.12);
+    --added-bg: rgba(63, 185, 80, 0.15);
+    --added-strong: rgba(63, 185, 80, 0.4);
+    --added-border: #3fb950;
+    --removed-bg: rgba(248, 81, 73, 0.15);
+    --removed-strong: rgba(248, 81, 73, 0.4);
+    --removed-border: #f85149;
+    --input-bg: #0d1117;
+    --gutter-bg: #0d1117;
+  }
+  * { box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    margin: 0;
+    padding: 24px;
+    background: var(--bg);
+    color: var(--text);
+    transition: background 0.15s, color 0.15s;
+  }
+  .theme-toggle {
+    position: fixed; top: 16px; right: 20px; z-index: 10;
+    cursor: pointer; border: 1px solid var(--border);
+    background: var(--panel); color: var(--text);
+    padding: 6px 12px; border-radius: 20px; font-size: 12.5px; font-weight: 500;
+  }
+  h1 { margin: 0 0 4px; font-size: 22px; }
+  p.subtitle { margin: 0 0 20px; color: var(--muted); }
+  .panels { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+  .panel {
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 8px; padding: 12px; display: flex; flex-direction: column;
+  }
+  .panel h2 { font-size: 14px; margin: 0 0 8px; display: flex; justify-content: space-between; align-items: center; }
+  .panel h2 .filename { font-weight: normal; color: var(--muted); font-size: 12px; }
+  .dropzone {
+    border: 2px dashed var(--border); border-radius: 6px; padding: 10px;
+    text-align: center; color: var(--muted); font-size: 12px; margin-bottom: 8px;
+    transition: background 0.15s, border-color 0.15s;
+  }
+  .dropzone.dragover { background: var(--accent-hover-bg); border-color: var(--accent); color: var(--accent); }
+  .dropzone label { text-decoration: underline; cursor: pointer; }
+  textarea {
+    width: 100%; min-height: 220px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12.5px; padding: 8px; border: 1px solid var(--border);
+    border-radius: 6px; resize: vertical; background: var(--input-bg); color: var(--text);
+    white-space: pre; overflow: auto;
+  }
+  .controls { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; align-items: center; }
+  .options { display: flex; gap: 16px; margin-bottom: 20px; flex-wrap: wrap; align-items: center; font-size: 13px; }
+  .options label { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
+  .options select { background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 4px 8px; font-size: 13px; }
+  button {
+    cursor: pointer; border: 1px solid var(--border); background: var(--panel);
+    color: var(--text); padding: 8px 16px; border-radius: 6px; font-size: 13px; font-weight: 500;
+  }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  button:hover { filter: brightness(0.97); }
+  #results { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 16px; }
+  #summary { font-size: 14px; margin-bottom: 12px; font-weight: 500; }
+  .empty-state { text-align: center; color: var(--muted); padding: 30px 10px; font-size: 14px; }
+
+  .diff {
+    border: 1px solid var(--border); border-radius: 6px; overflow-x: auto;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px;
+  }
+  .drow { display: grid; }
+  .diff.split .drow { grid-template-columns: 48px minmax(0, 1fr) 48px minmax(0, 1fr); min-width: 600px; }
+  .diff.unified .drow { grid-template-columns: 48px 48px 20px minmax(0, 1fr); min-width: 400px; }
+  .ln {
+    padding: 1px 6px; text-align: right; color: var(--muted);
+    background: var(--gutter-bg); user-select: none; border-right: 1px solid var(--border);
+  }
+  .code { padding: 1px 8px; white-space: pre-wrap; word-break: break-word; min-height: 1.4em; }
+  .sign { padding: 1px 0; text-align: center; color: var(--muted); user-select: none; }
+  .cell-removed { background: var(--removed-bg); }
+  .cell-added { background: var(--added-bg); }
+  .cell-empty { background: var(--gutter-bg); }
+  .code mark { color: inherit; border-radius: 2px; padding: 0; }
+  .cell-removed mark { background: var(--removed-strong); }
+  .cell-added mark { background: var(--added-strong); }
+  .skip {
+    padding: 4px 12px; color: var(--muted); background: var(--accent-hover-bg);
+    font-family: -apple-system, sans-serif; font-size: 12px; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border);
+  }
+  .note { color: var(--muted); font-size: 12px; margin-bottom: 10px; }
+
+  /* ---- Shared UI polish ---- */
+  /* inside the toolbox shell the shell already shows the title and theme toggle */
+  html.embedded .theme-toggle, html.embedded h1 { display: none; }
+  html.embedded body { padding-top: 16px; }
+  html.embedded p.subtitle { margin: 0 0 14px; font-size: 13px; }
+  .dropzone { font-size: 13px; padding: 12px; }
+  button:focus-visible, select:focus-visible, textarea:focus-visible, input:focus-visible,
+  .dropzone label:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+</style>
+</head>
+<body>
+
+<button class="theme-toggle" id="themeToggle" type="button">🌙 Dark</button>
+
+<h1>Text Diff</h1>
+<p class="subtitle">Compare any two texts or files (code, config, logs, prose, JSON…) entirely in your browser. No upload, no server, no dependencies.</p>
+
+<div class="panels">
+  <div class="panel">
+    <h2>Original <span class="filename" id="filenameA"></span></h2>
+    <div class="dropzone" id="dropzoneA">
+      Drag &amp; drop a text file here, or <label for="fileA">choose a file</label>
+      <input type="file" id="fileA" style="display:none;">
+    </div>
+    <textarea id="textA" placeholder="Paste the original text here..." spellcheck="false"></textarea>
+  </div>
+  <div class="panel">
+    <h2>Changed <span class="filename" id="filenameB"></span></h2>
+    <div class="dropzone" id="dropzoneB">
+      Drag &amp; drop a text file here, or <label for="fileB">choose a file</label>
+      <input type="file" id="fileB" style="display:none;">
+    </div>
+    <textarea id="textB" placeholder="Paste the changed text here..." spellcheck="false"></textarea>
+  </div>
+</div>
+
+<div class="controls">
+  <button class="primary" id="compareBtn" type="button">Compare</button>
+  <button id="swapBtn" type="button">Swap ⇄</button>
+  <button id="clearBtn" type="button">Clear</button>
+</div>
+
+<div class="options">
+  <label>View
+    <select id="optView">
+      <option value="split">Side by side</option>
+      <option value="unified">Unified</option>
+    </select>
+  </label>
+  <label><input type="checkbox" id="optWs"> Ignore whitespace</label>
+  <label><input type="checkbox" id="optCase"> Ignore case</label>
+  <label><input type="checkbox" id="optBlank"> Ignore blank lines</label>
+  <label><input type="checkbox" id="optCollapse"> Hide unchanged lines</label>
+</div>
+
+<div id="results">
+  <div class="empty-state">Paste or load two texts, then click Compare.</div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  // ---- Shared theme handling (works standalone and embedded in the toolbox shell) ----
+  const THEME_KEY = "devhelper-theme";
+  const themeToggle = document.getElementById("themeToggle");
+
+  function applyTheme(theme, broadcast) {
+    document.documentElement.setAttribute("data-theme", theme);
+    themeToggle.textContent = theme === "dark" ? "🌙 Dark" : "☀️ Light";
+    try { localStorage.setItem(THEME_KEY, theme); } catch (e) { /* ignore */ }
+    if (broadcast && window.parent !== window) {
+      window.parent.postMessage({ type: "devhelper-theme", theme }, "*");
+    }
+  }
+
+  let initialTheme = "dark";
+  try { initialTheme = localStorage.getItem(THEME_KEY) || "dark"; } catch (e) { /* ignore */ }
+  if (initialTheme !== "dark" && initialTheme !== "light") initialTheme = "dark";
+  applyTheme(initialTheme, false);
+
+  themeToggle.addEventListener("click", () => {
+    const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
+    applyTheme(next, true);
+  });
+
+  window.addEventListener("message", (event) => {
+    if (event.source !== window.parent) return;
+    const data = event.data;
+    if (data && data.type === "devhelper-theme" && (data.theme === "dark" || data.theme === "light")) {
+      applyTheme(data.theme, false);
+    }
+  });
+
+  const textA = document.getElementById("textA");
+  const textB = document.getElementById("textB");
+  const filenameA = document.getElementById("filenameA");
+  const filenameB = document.getElementById("filenameB");
+  const results = document.getElementById("results");
+  const optView = document.getElementById("optView");
+  const optWs = document.getElementById("optWs");
+  const optCase = document.getElementById("optCase");
+  const optBlank = document.getElementById("optBlank");
+  const optCollapse = document.getElementById("optCollapse");
+
+  // ---- File loading (file picker + drag & drop) ----
+  function setupInput(fileInputId, dropzoneId, textarea, filenameEl) {
+    const fileInput = document.getElementById(fileInputId);
+    const dropzone = document.getElementById(dropzoneId);
+
+    function loadFile(file) {
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        textarea.value = reader.result;
+        filenameEl.textContent = file.name;
+      };
+      reader.onerror = () => {
+        filenameEl.textContent = "";
+        alert("Could not read file: " + file.name);
+      };
+      reader.readAsText(file);
+    }
+
+    fileInput.addEventListener("change", (e) => loadFile(e.target.files[0]));
+    dropzone.addEventListener("dragover", (e) => { e.preventDefault(); dropzone.classList.add("dragover"); });
+    dropzone.addEventListener("dragleave", () => dropzone.classList.remove("dragover"));
+    dropzone.addEventListener("drop", (e) => {
+      e.preventDefault();
+      dropzone.classList.remove("dragover");
+      loadFile(e.dataTransfer.files[0]);
+    });
+  }
+  setupInput("fileA", "dropzoneA", textA, filenameA);
+  setupInput("fileB", "dropzoneB", textB, filenameB);
+
+  // ---- Diff core: LCS over arrays of comparison keys ----
+  const MAX_CELLS = 16000000; // DP table cap (~64 MB)
+
+  // Returns ops: [{ t: "eq"|"del"|"add", i, j }] (i/j index into a/b where relevant)
+  function diffSeq(a, b) {
+    const ops = [];
+    let start = 0;
+    let endA = a.length;
+    let endB = b.length;
+    while (start < endA && start < endB && a[start] === b[start]) start++;
+    while (endA > start && endB > start && a[endA - 1] === b[endB - 1]) { endA--; endB--; }
+
+    for (let k = 0; k < start; k++) ops.push({ t: "eq", i: k, j: k });
+
+    const n = endA - start;
+    const m = endB - start;
+    let tooBig = false;
+    if (n > 0 && m > 0) {
+      if ((n + 1) * (m + 1) > MAX_CELLS) {
+        tooBig = true;
+        for (let i = start; i < endA; i++) ops.push({ t: "del", i, j: -1 });
+        for (let j = start; j < endB; j++) ops.push({ t: "add", i: -1, j });
+      } else {
+        const w = m + 1;
+        const dp = new Uint32Array((n + 1) * w);
+        for (let i = n - 1; i >= 0; i--) {
+          for (let j = m - 1; j >= 0; j--) {
+            dp[i * w + j] = a[start + i] === b[start + j]
+              ? dp[(i + 1) * w + j + 1] + 1
+              : Math.max(dp[(i + 1) * w + j], dp[i * w + j + 1]);
+          }
+        }
+        let i = 0;
+        let j = 0;
+        while (i < n && j < m) {
+          if (a[start + i] === b[start + j]) {
+            ops.push({ t: "eq", i: start + i, j: start + j }); i++; j++;
+          } else if (dp[(i + 1) * w + j] >= dp[i * w + j + 1]) {
+            ops.push({ t: "del", i: start + i, j: -1 }); i++;
+          } else {
+            ops.push({ t: "add", i: -1, j: start + j }); j++;
+          }
+        }
+        while (i < n) { ops.push({ t: "del", i: start + i, j: -1 }); i++; }
+        while (j < m) { ops.push({ t: "add", i: -1, j: start + j }); j++; }
+      }
+    } else {
+      for (let i = start; i < endA; i++) ops.push({ t: "del", i, j: -1 });
+      for (let j = start; j < endB; j++) ops.push({ t: "add", i: -1, j });
+    }
+
+    for (let k = 0; k < a.length - endA; k++) ops.push({ t: "eq", i: endA + k, j: endB + k });
+    return { ops, tooBig };
+  }
+
+  // ---- Line-level diff with options ----
+  function splitLines(text) {
+    if (text === "") return [];
+    const lines = text.replace(/\r\n?/g, "\n").split("\n");
+    if (lines.length && lines[lines.length - 1] === "") lines.pop(); // trailing newline
+    return lines;
+  }
+
+  function lineKey(line, opts) {
+    let k = line;
+    if (opts.ws) k = k.replace(/\s+/g, " ").trim();
+    if (opts.icase) k = k.toLowerCase();
+    return k;
+  }
+
+  // Produces rows: { kind: "eq"|"del"|"add"|"chg", a: {n,text}|null, b: {n,text}|null }
+  function buildRows(textAStr, textBStr, opts) {
+    let linesA = splitLines(textAStr).map((text, idx) => ({ n: idx + 1, text }));
+    let linesB = splitLines(textBStr).map((text, idx) => ({ n: idx + 1, text }));
+    if (opts.blank) {
+      linesA = linesA.filter((l) => l.text.trim() !== "");
+      linesB = linesB.filter((l) => l.text.trim() !== "");
+    }
+    const { ops, tooBig } = diffSeq(
+      linesA.map((l) => lineKey(l.text, opts)),
+      linesB.map((l) => lineKey(l.text, opts))
+    );
+
+    const rows = [];
+    let k = 0;
+    while (k < ops.length) {
+      if (ops[k].t === "eq") {
+        rows.push({ kind: "eq", a: linesA[ops[k].i], b: linesB[ops[k].j] });
+        k++;
+        continue;
+      }
+      const dels = [];
+      const adds = [];
+      while (k < ops.length && ops[k].t !== "eq") {
+        if (ops[k].t === "del") dels.push(linesA[ops[k].i]); else adds.push(linesB[ops[k].j]);
+        k++;
+      }
+      const paired = Math.min(dels.length, adds.length);
+      for (let p = 0; p < paired; p++) rows.push({ kind: "chg", a: dels[p], b: adds[p] });
+      for (let p = paired; p < dels.length; p++) rows.push({ kind: "del", a: dels[p], b: null });
+      for (let p = paired; p < adds.length; p++) rows.push({ kind: "add", a: null, b: adds[p] });
+    }
+    return { rows, tooBig };
+  }
+
+  // ---- Word-level diff inside a changed line pair ----
+  function tokenize(s) {
+    return s.match(/\s+|[A-Za-z0-9_]+|[^\sA-Za-z0-9_]/g) || [];
+  }
+
+  function tokenKey(t, opts) {
+    if (/^\s+$/.test(t)) return opts.ws ? " " : t;
+    return opts.icase ? t.toLowerCase() : t;
+  }
+
+  // Returns { a: [{text, hl}], b: [{text, hl}] } segments, merged by highlight state
+  function inlineDiff(textAStr, textBStr, opts) {
+    const ta = tokenize(textAStr);
+    const tb = tokenize(textBStr);
+    const { ops } = diffSeq(ta.map((t) => tokenKey(t, opts)), tb.map((t) => tokenKey(t, opts)));
+    const segA = [];
+    const segB = [];
+    function push(list, text, hl) {
+      const last = list[list.length - 1];
+      if (last && last.hl === hl) last.text += text; else list.push({ text, hl });
+    }
+    for (const op of ops) {
+      if (op.t === "eq") { push(segA, ta[op.i], false); push(segB, tb[op.j], false); }
+      else if (op.t === "del") push(segA, ta[op.i], true);
+      else push(segB, tb[op.j], true);
+    }
+    return { a: segA, b: segB };
+  }
+
+  // ---- Rendering (DOM construction only; no innerHTML) ----
+  function el(tag, className, text) {
+    const e = document.createElement(tag);
+    if (className) e.className = className;
+    if (text !== undefined) e.textContent = text;
+    return e;
+  }
+
+  function fillCode(cell, text, segments) {
+    if (!segments) { cell.textContent = text; return; }
+    for (const seg of segments) {
+      if (seg.hl && seg.text.trim() !== "") {
+        const m = document.createElement("mark");
+        m.textContent = seg.text;
+        cell.appendChild(m);
+      } else {
+        cell.appendChild(document.createTextNode(seg.text));
+      }
+    }
+  }
+
+  function renderSplitRow(parent, row, segs) {
+    const r = el("div", "drow");
+    const leftCls = row.a ? (row.kind === "eq" ? "" : "cell-removed") : "cell-empty";
+    const rightCls = row.b ? (row.kind === "eq" ? "" : "cell-added") : "cell-empty";
+    r.appendChild(el("div", "ln " + leftCls, row.a ? String(row.a.n) : ""));
+    const cl = el("div", "code " + leftCls);
+    if (row.a) fillCode(cl, row.a.text, segs && segs.a);
+    r.appendChild(cl);
+    r.appendChild(el("div", "ln " + rightCls, row.b ? String(row.b.n) : ""));
+    const cr = el("div", "code " + rightCls);
+    if (row.b) fillCode(cr, row.b.text, segs && segs.b);
+    r.appendChild(cr);
+    parent.appendChild(r);
+  }
+
+  function renderUnifiedLine(parent, side, line, segs, kind) {
+    const cls = kind === "eq" ? "" : (kind === "del" ? "cell-removed" : "cell-added");
+    const r = el("div", "drow");
+    r.appendChild(el("div", "ln " + cls, side !== "b" ? String(line.na) : ""));
+    r.appendChild(el("div", "ln " + cls, side !== "a" ? String(line.nb) : ""));
+    r.appendChild(el("div", "sign " + cls, kind === "del" ? "-" : kind === "add" ? "+" : ""));
+    const c = el("div", "code " + cls);
+    fillCode(c, line.text, segs);
+    r.appendChild(c);
+    parent.appendChild(r);
+  }
+
+  function renderUnifiedRow(parent, row, segs) {
+    if (row.kind === "eq") {
+      renderUnifiedLine(parent, "both", { na: row.a.n, nb: row.b.n, text: row.b.text }, null, "eq");
+      return;
+    }
+    if (row.a) renderUnifiedLine(parent, "a", { na: row.a.n, text: row.a.text }, segs && segs.a, "del");
+    if (row.b) renderUnifiedLine(parent, "b", { nb: row.b.n, text: row.b.text }, segs && segs.b, "add");
+  }
+
+  const CONTEXT = 3;
+
+  function render(rows, tooBig, opts) {
+    results.textContent = "";
+
+    const counts = { add: 0, del: 0, chg: 0 };
+    rows.forEach((r) => { if (r.kind !== "eq") counts[r.kind]++; });
+    const total = counts.add + counts.del + counts.chg;
+
+    if (total === 0) {
+      results.appendChild(el("div", "empty-state", "✅ No differences found — the two texts are identical" +
+        (opts.ws || opts.icase || opts.blank ? " (with the selected ignore options)." : ".")));
+      return;
+    }
+
+    results.appendChild(el("div", "", "")).id = "summary";
+    document.getElementById("summary").textContent =
+      total + " changed block line" + (total === 1 ? "" : "s") + " — " +
+      counts.add + " added, " + counts.del + " removed, " + counts.chg + " modified";
+
+    if (tooBig) {
+      results.appendChild(el("div", "note",
+        "Inputs are very large; the unmatched middle section is shown as fully removed/added without fine-grained matching."));
+    }
+
+    const diff = el("div", "diff " + (opts.view === "unified" ? "unified" : "split"));
+
+    // decide which rows are visible when collapsing unchanged lines
+    const visible = new Array(rows.length).fill(!opts.collapse);
+    if (opts.collapse) {
+      rows.forEach((r, idx) => {
+        if (r.kind === "eq") return;
+        for (let d = -CONTEXT; d <= CONTEXT; d++) {
+          if (idx + d >= 0 && idx + d < rows.length) visible[idx + d] = true;
+        }
+      });
+    }
+
+    let hidden = 0;
+    function flushHidden() {
+      if (hidden > 0) {
+        diff.appendChild(el("div", "skip", "… " + hidden + " unchanged line" + (hidden === 1 ? "" : "s") + " hidden"));
+        hidden = 0;
+      }
+    }
+
+    rows.forEach((row, idx) => {
+      if (!visible[idx]) { hidden++; return; }
+      flushHidden();
+      const segs = row.kind === "chg" ? inlineDiff(row.a.text, row.b.text, opts) : null;
+      if (opts.view === "unified") renderUnifiedRow(diff, row, segs);
+      else renderSplitRow(diff, row, segs);
+    });
+    flushHidden();
+
+    results.appendChild(diff);
+  }
+
+  function currentOpts() {
+    return {
+      view: optView.value,
+      ws: optWs.checked,
+      icase: optCase.checked,
+      blank: optBlank.checked,
+      collapse: optCollapse.checked,
+    };
+  }
+
+  let hasCompared = false;
+
+  function runCompare() {
+    const opts = currentOpts();
+    const { rows, tooBig } = buildRows(textA.value, textB.value, opts);
+    render(rows, tooBig, opts);
+    hasCompared = true;
+  }
+
+  // ---- Wiring ----
+  document.getElementById("compareBtn").addEventListener("click", runCompare);
+
+  [optView, optWs, optCase, optBlank, optCollapse].forEach((ctl) => {
+    ctl.addEventListener("change", () => { if (hasCompared) runCompare(); });
+  });
+
+  document.getElementById("swapBtn").addEventListener("click", () => {
+    const t = textA.value; textA.value = textB.value; textB.value = t;
+    const n = filenameA.textContent; filenameA.textContent = filenameB.textContent; filenameB.textContent = n;
+    if (hasCompared) runCompare();
+  });
+
+  document.getElementById("clearBtn").addEventListener("click", () => {
+    textA.value = "";
+    textB.value = "";
+    filenameA.textContent = "";
+    filenameB.textContent = "";
+    hasCompared = false;
+    results.textContent = "";
+    results.appendChild(el("div", "empty-state", "Paste or load two texts, then click Compare."));
+  });
+})();
+</script>
+
+</body>
+</html>

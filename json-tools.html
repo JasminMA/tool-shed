@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>JSON Tools</title>
+<script>if (window.parent !== window) document.documentElement.classList.add("embedded");</script>
+<style>
+  :root {
+    --bg: #f6f8fa;
+    --panel: #ffffff;
+    --border: #d0d7de;
+    --text: #24292f;
+    --muted: #6a737d;
+    --accent: #1f6feb;
+    --accent-hover-bg: #eef6ff;
+    --added-bg: #e6ffed;
+    --added-border: #34d058;
+    --removed-bg: #ffeef0;
+    --removed-border: #d73a49;
+    --changed-bg: #fff8e6;
+    --changed-border: #e0a800;
+    --input-bg: #ffffff;
+    --preview-bg: #f6f8fa;
+    --jk: #953800;
+    --js: #0a3069;
+    --jn: #005cc5;
+    --jb: #8250df;
+  }
+  :root[data-theme="dark"] {
+    --bg: #0d1117;
+    --panel: #161b22;
+    --border: #30363d;
+    --text: #c9d1d9;
+    --muted: #8b949e;
+    --accent: #1f6feb;
+    --accent-hover-bg: rgba(31, 111, 235, 0.12);
+    --added-bg: rgba(63, 185, 80, 0.15);
+    --added-border: #3fb950;
+    --removed-bg: rgba(248, 81, 73, 0.15);
+    --removed-border: #f85149;
+    --changed-bg: rgba(210, 153, 34, 0.15);
+    --changed-border: #d29922;
+    --input-bg: #0d1117;
+    --preview-bg: #010409;
+    --jk: #ffa657;
+    --js: #a5d6ff;
+    --jn: #79c0ff;
+    --jb: #d2a8ff;
+  }
+  * { box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    margin: 0;
+    padding: 24px;
+    background: var(--bg);
+    color: var(--text);
+    transition: background 0.15s, color 0.15s;
+  }
+  .theme-toggle {
+    position: fixed;
+    top: 16px;
+    right: 20px;
+    z-index: 10;
+    cursor: pointer;
+    border: 1px solid var(--border);
+    background: var(--panel);
+    color: var(--text);
+    padding: 6px 12px;
+    border-radius: 20px;
+    font-size: 12.5px;
+    font-weight: 500;
+  }
+  h1 { margin: 0 0 4px; font-size: 22px; }
+  p.subtitle { margin: 0 0 20px; color: var(--muted); }
+  .panels {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 16px;
+    margin-bottom: 16px;
+  }
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+  }
+  .panel h2 {
+    font-size: 14px;
+    margin: 0 0 8px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .panel h2 .filename {
+    font-weight: normal;
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .dropzone {
+    border: 2px dashed var(--border);
+    border-radius: 6px;
+    padding: 10px;
+    text-align: center;
+    color: var(--muted);
+    font-size: 12px;
+    margin-bottom: 8px;
+    transition: background 0.15s, border-color 0.15s;
+  }
+  .dropzone.dragover {
+    background: var(--accent-hover-bg);
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+  textarea {
+    width: 100%;
+    min-height: 380px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12.5px;
+    padding: 8px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    resize: vertical;
+    background: var(--input-bg);
+    color: var(--text);
+  }
+  .error-msg {
+    color: var(--removed-border);
+    font-size: 12px;
+    margin-top: 6px;
+    min-height: 16px;
+  }
+  .controls {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 20px;
+    flex-wrap: wrap;
+  }
+  button {
+    cursor: pointer;
+    border: 1px solid var(--border);
+    background: var(--panel);
+    color: var(--text);
+    padding: 8px 16px;
+    border-radius: 6px;
+    font-size: 13px;
+    font-weight: 500;
+  }
+  button.primary {
+    background: var(--accent);
+    color: #fff;
+    border-color: var(--accent);
+  }
+  button:hover { filter: brightness(0.97); }
+  .panel-actions {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 8px;
+  }
+  pre.json-preview {
+    width: 100%;
+    min-height: 380px;
+    max-height: 500px;
+    overflow: auto;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12.5px;
+    padding: 8px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--preview-bg);
+    margin: 0;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  .json-preview .jk { color: var(--jk); font-weight: 600; }
+  .json-preview .js { color: var(--js); }
+  .json-preview .jn { color: var(--jn); }
+  .json-preview .jb { color: var(--jb); }
+  .json-preview .jnull { color: var(--muted); font-style: italic; }
+
+  /* ---- Shared UI polish ---- */
+  /* inside the toolbox shell the shell already shows the title and theme toggle */
+  html.embedded .theme-toggle, html.embedded h1 { display: none; }
+  .filename { color: var(--muted); font-size: 12px; }
+  .filename:empty { display: none; }
+  html.embedded body { padding-top: 16px; }
+  html.embedded p.subtitle { margin: 0 0 14px; font-size: 13px; }
+  .dropzone { font-size: 13px; padding: 12px; }
+  button:focus-visible, select:focus-visible, textarea:focus-visible, input:focus-visible,
+  .dropzone label:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+</style>
+</head>
+<body>
+
+<button class="theme-toggle" id="themeToggle" type="button">🌙 Dark</button>
+
+<h1>JSON Tools</h1>
+<p class="subtitle">Format (with syntax highlighting) and minify JSON entirely in your browser. No upload, no server, no dependencies. To compare two texts, use the Text Diff tab.</p>
+
+<div class="panels">
+  <div class="panel">
+    <span class="filename" id="filenameA"></span>
+    <div class="dropzone" id="dropzoneA">
+      Drag &amp; drop a .json file here, or <label for="fileA" style="text-decoration:underline;cursor:pointer;">choose a file</label>
+      <input type="file" id="fileA" accept=".json,application/json" style="display:none;">
+    </div>
+    <div class="panel-actions">
+      <button id="formatA" type="button" class="primary">Format</button>
+      <button id="minifyA" type="button">Minify</button>
+      <button id="editA" type="button" style="display:none;">Edit</button>
+      <button id="copyA" type="button">Copy</button>
+      <button id="clearBtn" type="button" style="margin-left:auto;">Clear</button>
+    </div>
+    <textarea id="textA" placeholder="Paste JSON here..."></textarea>
+    <pre class="json-preview" id="previewA" style="display:none;"></pre>
+    <div class="error-msg" id="errorA"></div>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  // ---- Shared theme handling (works standalone and embedded in dev-helper) ----
+  const THEME_KEY = "devhelper-theme";
+  const themeToggle = document.getElementById("themeToggle");
+
+  function applyTheme(theme, broadcast) {
+    document.documentElement.setAttribute("data-theme", theme);
+    themeToggle.textContent = theme === "dark" ? "🌙 Dark" : "☀️ Light";
+    try { localStorage.setItem(THEME_KEY, theme); } catch (e) { /* ignore */ }
+    if (broadcast && window.parent !== window) {
+      window.parent.postMessage({ type: "devhelper-theme", theme }, "*");
+    }
+  }
+
+  let initialTheme = "dark";
+  try { initialTheme = localStorage.getItem(THEME_KEY) || "dark"; } catch (e) { /* ignore */ }
+  applyTheme(initialTheme, false);
+
+  themeToggle.addEventListener("click", () => {
+    const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
+    applyTheme(next, true);
+  });
+
+  window.addEventListener("message", (event) => {
+    if (event.source !== window.parent) return;
+    const data = event.data;
+    if (data && data.type === "devhelper-theme" && data.theme) {
+      applyTheme(data.theme, false);
+    }
+  });
+
+  const textA = document.getElementById("textA");
+  const errorA = document.getElementById("errorA");
+  const filenameA = document.getElementById("filenameA");
+
+  // ---- File loading helpers (file picker + drag & drop) ----
+  function setupInput(fileInputId, dropzoneId, textarea, filenameEl) {
+    const fileInput = document.getElementById(fileInputId);
+    const dropzone = document.getElementById(dropzoneId);
+
+    function loadFile(file) {
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        textarea.value = reader.result;
+        filenameEl.textContent = file.name;
+      };
+      reader.onerror = () => {
+        filenameEl.textContent = "";
+        alert("Could not read file: " + file.name);
+      };
+      reader.readAsText(file);
+    }
+
+    fileInput.addEventListener("change", (e) => {
+      loadFile(e.target.files[0]);
+    });
+
+    dropzone.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      dropzone.classList.add("dragover");
+    });
+    dropzone.addEventListener("dragleave", () => {
+      dropzone.classList.remove("dragover");
+    });
+    dropzone.addEventListener("drop", (e) => {
+      e.preventDefault();
+      dropzone.classList.remove("dragover");
+      const file = e.dataTransfer.files[0];
+      loadFile(file);
+    });
+  }
+
+  setupInput("fileA", "dropzoneA", textA, filenameA);
+
+  // ---- Format (pretty-print + syntax highlighting) (pretty-print + syntax highlighting) ----
+  function escapeHtmlStr(str) {
+    return str
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;");
+  }
+
+  function syntaxHighlight(jsonStr) {
+    const escaped = escapeHtmlStr(jsonStr);
+    return escaped.replace(
+      /("(\\u[a-zA-Z0-9]{4}|\\[^u]|[^\\"])*"(\s*:)?|\b(true|false)\b|\bnull\b|-?\d+(?:\.\d*)?(?:[eE][+-]?\d+)?)/g,
+      (match) => {
+        let cls = "jn";
+        if (/^"/.test(match)) {
+          cls = /:$/.test(match) ? "jk" : "js";
+        } else if (/true|false/.test(match)) {
+          cls = "jb";
+        } else if (/null/.test(match)) {
+          cls = "jnull";
+        }
+        return '<span class="' + cls + '">' + match + "</span>";
+      }
+    );
+  }
+
+  function setupFormatControls(textarea, previewEl, formatBtnId, editBtnId, errorEl) {
+    const formatBtn = document.getElementById(formatBtnId);
+    const editBtn = document.getElementById(editBtnId);
+
+    formatBtn.addEventListener("click", () => {
+      const parsed = parseJson(textarea.value, errorEl);
+      if (!parsed.ok) return;
+      const pretty = JSON.stringify(parsed.value, null, 2);
+      textarea.value = pretty;
+      previewEl.innerHTML = syntaxHighlight(pretty);
+      previewEl.style.display = "";
+      textarea.style.display = "none";
+      editBtn.style.display = "";
+    });
+
+    editBtn.addEventListener("click", () => {
+      previewEl.style.display = "none";
+      textarea.style.display = "";
+      editBtn.style.display = "none";
+      textarea.focus();
+    });
+  }
+
+  function setupCopyControl(textarea, copyBtnId) {
+    const copyBtn = document.getElementById(copyBtnId);
+    copyBtn.addEventListener("click", async () => {
+      const value = textarea.value;
+      if (!value) return;
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(value);
+        } else {
+          // fallback for older/insecure contexts
+          const tmp = document.createElement("textarea");
+          tmp.value = value;
+          tmp.style.position = "fixed";
+          tmp.style.opacity = "0";
+          document.body.appendChild(tmp);
+          tmp.select();
+          document.execCommand("copy");
+          document.body.removeChild(tmp);
+        }
+        const original = copyBtn.textContent;
+        copyBtn.textContent = "Copied!";
+        setTimeout(() => { copyBtn.textContent = original; }, 1200);
+      } catch (e) {
+        copyBtn.textContent = "Failed";
+        setTimeout(() => { copyBtn.textContent = "Copy"; }, 1200);
+      }
+    });
+  }
+
+  setupFormatControls(textA, document.getElementById("previewA"), "formatA", "editA", errorA);
+  function setupMinify(textarea, previewEl, btnId, errorEl) {
+    document.getElementById(btnId).addEventListener("click", () => {
+      const parsed = parseJson(textarea.value, errorEl);
+      if (!parsed.ok) return;
+      textarea.value = JSON.stringify(parsed.value);
+      if (previewEl.style.display !== "none") {
+        previewEl.innerHTML = syntaxHighlight(textarea.value);
+      }
+    });
+  }
+  setupMinify(textA, document.getElementById("previewA"), "minifyA", errorA);
+  setupCopyControl(textA, "copyA");
+
+  // ---- JSON parsing with error handling ----
+  function parseJson(text, errorEl) {
+    errorEl.textContent = "";
+    const trimmed = (text || "").trim();
+    if (!trimmed) {
+      errorEl.textContent = "No JSON provided.";
+      return { ok: false };
+    }
+    try {
+      return { ok: true, value: JSON.parse(trimmed) };
+    } catch (e) {
+      errorEl.textContent = "Invalid JSON: " + e.message;
+      return { ok: false };
+    }
+  }
+
+  // ---- Wiring ----
+  function resetPreview(previewEl, textarea, editBtn) {
+    previewEl.style.display = "none";
+    previewEl.innerHTML = "";
+    textarea.style.display = "";
+    editBtn.style.display = "none";
+  }
+
+  const previewA = document.getElementById("previewA");
+  const editA = document.getElementById("editA");
+
+  document.getElementById("clearBtn").addEventListener("click", () => {
+    textA.value = "";
+    filenameA.textContent = "";
+    errorA.textContent = "";
+    resetPreview(previewA, textA, editA);
+  });
+})();
+</script>
+
+</body>
+</html>

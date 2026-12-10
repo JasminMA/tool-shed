@@ -1,197 +1,330 @@
 # Toolshed
 
 A small, growing set of browser-based dev utilities.
-Everything runs as static HTML/CSS/JS — **no build step, no server, no
-dependencies, no data leaves your machine.** Open a file, use the tool.
 
-## Getting started
+Everything is static HTML/CSS/JS: **no build step, no install, no dependencies, and
+your data never leaves your machine.** Open a file and use the tool.
 
-Open `index.html` in any modern browser (double-click it, or `open index.html`
-/ `xdg-open index.html`). That's it — the tools below are listed in a sidebar, grouped by purpose.
+![Toolshed showing the Text Diff tool comparing two config files](docs/screenshot.png)
 
-- Press `/` or Ctrl+K (Cmd+K on Mac) to search tools; Enter opens the first match.
-- Each tool has its own URL (`index.html#json-tools`), so you can bookmark it; the
-  last tool you used opens next time.
-- The arrow button at the bottom collapses the sidebar to icons only.
+## Contents
 
-Each tool also works standalone if you just want one of them: open
-`text-diff.html`, `json-tools.html`, `log-viewer.html`, `html-to-md.html` or `md-to-pdf.html`
-directly. When opened inside `index.html` a tool hides its own title and theme
-toggle (the shell already shows them); opened standalone it shows both.
+- [Quick start](#quick-start)
+- [The tools at a glance](#the-tools-at-a-glance)
+- [How it fits together](#how-it-fits-together)
+- [Tool guides](#tool-guides)
+  - [Text Diff](#text-diff)
+  - [JSON Tools](#json-tools)
+  - [Log Viewer](#log-viewer)
+  - [HTML → Markdown](#html--markdown)
+  - [Markdown → PDF](#markdown--pdf)
+- [Diagrams (optional helper)](#diagrams-optional-helper)
+- [Privacy and limitations](#privacy-and-limitations)
+- [Adding a new tool](#adding-a-new-tool)
 
-To share with the team, hand out this folder (or host it on any static file
-server / internal wiki page / S3 bucket — it needs nothing beyond serving the
-files).
+## Quick start
 
-## Tools
+1. Open `index.html` in any modern browser (double-click it, or run
+   `xdg-open index.html` / `open index.html`).
+2. Pick a tool from the sidebar.
 
-### Text Diff (`text-diff.html`)
+| Shortcut | What it does |
+|---|---|
+| `/` or `Ctrl+K` (`Cmd+K` on Mac) | Search the tools; `Enter` opens the first match |
+| `↑` / `↓` | Move between tools in the sidebar |
+| `index.html#json-tools` | Each tool has its own URL, so you can bookmark it |
+| Arrow button at the bottom left | Collapse the sidebar to icons only |
 
-Compare any two texts or files (code, config, logs, prose, JSON…).
+The last tool you used opens next time, and the dark/light theme applies to all tools.
 
-- Paste text into the Original / Changed panels, or drag & drop / pick any
-  text file into either side.
-- **Compare** — line-by-line diff with added / removed / modified lines;
-  modified lines also highlight the exact words that changed.
-- **View** — side by side or unified.
-- **Ignore whitespace**, **Ignore case**, **Ignore blank lines** options.
-- **Hide unchanged lines** — shows only the changes plus 3 lines of context.
-- **Swap ⇄** / **Clear**. Changing an option re-runs the last comparison.
+Every tool also works on its own: open `text-diff.html`, `json-tools.html`,
+`log-viewer.html`, `html-to-md.html` or `md-to-pdf.html` directly.
 
-### JSON Tools (`json-tools.html`)
+**Sharing it:** hand out the folder, or host it on any static file server
+(GitHub Pages, S3, an internal wiki). It needs nothing beyond serving the files.
 
-JSON-specific helpers in a single panel.
+## The tools at a glance
 
-- Paste JSON, or drag & drop / pick a `.json` file.
-- **Format** — pretty-prints the JSON and syntax-highlights it
-  (keys/strings/numbers/booleans); **Edit** switches back to the editable text.
-- **Minify** — compacts the JSON.
-- **Copy** — copies the contents to the clipboard.
+| Tool | Use it to… | Input |
+|---|---|---|
+| **Text Diff** | Compare two texts and see exactly what changed | Paste, or drop any text file |
+| **JSON Tools** | Format with colors, minify, copy JSON | Paste, or drop a `.json` file |
+| **Log Viewer** | Colorize, filter, search and sort application logs | Spring/Logback logs, Datadog CSV exports |
+| **HTML → MD** | Turn saved web pages (e.g. Confluence) into Markdown | One or more `.html` files |
+| **MD → PDF** | Print Markdown to a clean PDF | One or more `.md` files, plus their images |
 
-### Log Viewer (`log-viewer.html`)
+The two converters chain together:
 
-Paste or load raw application logs and get colorized, filterable, sortable
-output.
+```mermaid
+flowchart LR
+    A["Confluence page<br/>(Save as HTML)"] --> B["HTML → MD"]
+    B --> C["Markdown file<br/>(.md)"]
+    C --> D["MD → PDF"]
+    D --> E["PDF<br/>(via print dialog)"]
+    C -. "optional:<br/>render-diagrams.py" .-> F["Markdown with<br/>diagram images"]
+```
 
-**Supported input:**
-- Standard Spring Boot log lines (`yyyy-MM-dd HH:mm:ss [thread] LEVEL logger - message`)
-- Logback bootstrap-style lines (`HH:mm:ss,SSS |-LEVEL in logger - message`)
-- Multi-line entries — stack traces and continuation lines are grouped under
-  the entry they belong to and collapsed by default
-- **Datadog CSV log exports** (the CSV you get from the "Export" button on
-  the Log Explorer) — auto-detected from the header row (`Date`/`Timestamp` +
-  `Content`/`Message`, plus `Host`/`Service`/`Status` if present). If the
-  export has no `Status` column, the level (ERROR/WARN/etc.) is inferred from
-  the message text.
+## How it fits together
+
+`index.html` is a thin shell. It shows the sidebar and loads each tool in its
+own frame the first time you open it. The tools don't depend on each other.
+
+```mermaid
+flowchart TB
+    subgraph Browser
+        Shell["index.html<br/>sidebar · search · theme"]
+        Shell --> T1["text-diff.html"]
+        Shell --> T2["json-tools.html"]
+        Shell --> T3["log-viewer.html"]
+        Shell --> T4["html-to-md.html"]
+        Shell --> T5["md-to-pdf.html"]
+        LS[("localStorage<br/>theme · last tool · log history")]
+        Shell <--> LS
+    end
+    subgraph Optional["Optional, on your machine only"]
+        Helper["serve.py<br/>127.0.0.1:8765"]
+        PUML["PlantUML (Java)"]
+        Helper --> PUML
+    end
+    T4 -. "draw diagrams" .-> Helper
+    T5 -. "draw diagrams" .-> Helper
+```
+
+- The **theme** is chosen in the shell and sent to every tool frame, so they always match.
+- Inside the shell, each tool hides its own title and theme toggle. Opened on
+  its own, it shows both.
+- The **diagram helper** is the only part that isn't a plain file, and it's
+  optional. Without it, everything else works the same.
+
+## Tool guides
+
+### Text Diff
+
+Compare any two texts or files: code, config, logs, prose, JSON.
+
+1. Paste into **Original** and **Changed**, or drop a file onto either side.
+2. Click **Compare**.
+
+You get a line-by-line diff of added, removed and modified lines. On modified
+lines the exact words that changed are highlighted.
+
+| Option | Effect |
+|---|---|
+| **View** | Side by side, or unified (one column) |
+| **Ignore whitespace / case / blank lines** | Treat those differences as equal |
+| **Hide unchanged lines** | Show only the changes, plus 3 lines of context |
+| **Swap ⇄** | Exchange the two sides |
+
+Changing an option re-runs the last comparison.
+
+### JSON Tools
+
+1. Paste JSON, or drop a `.json` file.
+2. Use the toolbar:
+
+| Button | Effect |
+|---|---|
+| **Format** | Pretty-prints and colors keys, strings, numbers and booleans |
+| **Edit** | Shown after Format; switches back to editable text |
+| **Minify** | Compacts the JSON to one line |
+| **Copy** | Copies the contents to the clipboard |
+| **Clear** | Empties the panel |
+
+Invalid JSON shows an error message instead of changing your text.
+
+### Log Viewer
+
+Paste or load raw application logs and get colorized, filterable, sortable output.
+
+**Understands:**
+
+- Spring Boot lines: `yyyy-MM-dd HH:mm:ss [thread] LEVEL logger - message`
+- Logback bootstrap lines: `HH:mm:ss,SSS |-LEVEL in logger - message`
+- Multi-line entries: stack traces and continuation lines are grouped under
+  their entry and collapsed by default
+- **Datadog CSV exports** (the "Export" button in Log Explorer): detected from
+  the header row (`Date`/`Timestamp` + `Content`/`Message`, plus
+  `Host`/`Service`/`Status` if present)
 
 **Features:**
-- Drag & drop or paste a file/text, with a small local paste history
-  (last 10, kept in your browser's `localStorage`)
-- Level filter chips (ERROR/WARN/INFO/DEBUG/TRACE/OTHER) with per-level counts
-- Free-text search with highlighting
-- Separate highlight box: marks matching text without hiding any entries
-- Expand/collapse individual or all stack traces
-- **Sort by date** — click the Sort button to cycle: file order → newest
-  first → oldest first. Entries whose timestamp can't be parsed (e.g.
-  Logback's time-only bootstrap lines) are kept at the end, in their original
-  relative order, rather than being scattered.
-- Dark/light theme toggle, synced across all tools when used from `index.html`
 
-### HTML to Markdown (`html-to-md.html`)
+- Level chips (ERROR / WARN / INFO / DEBUG / TRACE / OTHER) with counts, to filter
+- **Search** hides non-matching entries; **Highlight** marks matches without
+  hiding anything (`Enter` = next, `Shift+Enter` = previous)
+- Expand or collapse one stack trace, or all of them
+- **Sort** cycles through file order → newest first → oldest first. Entries
+  without a full date (e.g. Logback's time-only lines) stay at the end in
+  their original order.
+- **History** keeps your last 10 pastes in this browser
 
-Convert saved HTML pages (built around Confluence "Save as HTML" exports, but
-works on ordinary HTML too) to Markdown.
+### HTML → Markdown
 
-- Drag & drop or pick one or more `.html` files, or paste HTML source.
-- **Copy**, **Download .md** (per file) or **Download all** (several files).
-- **Use embedded Confluence source if found** (default on) — saved Confluence
-  pages embed the full page as Atlassian Document Format JSON. Converting from
-  that keeps collapsed expand sections, code blocks (with language), nested
-  tables and links intact, which the rendered DOM does not.
-- **Main content only** — when no embedded source is found, converts just the
-  page body (skips navigation/header chrome).
-- **Include page title** — prepends the page title as an `# H1`.
-- Handles headings, lists (nested, task lists), tables (GFM), code blocks,
-  blockquotes/panels, links, images, bold/italic/strike/inline code.
+Converts saved HTML pages to Markdown. It's built around Confluence
+"Save as HTML" exports, but works on ordinary HTML too.
 
-**Diagrams.** Only PlantUML diagrams from Confluence (the "PlantUML Diagrams for
-Confluence" macro) are supported; other diagram macros (draw.io, Gliffy, Mermaid…)
-are not converted. PlantUML diagrams are decoded into
-```` ```plantuml ```` blocks in the Markdown (the browser can't draw them). To turn
-them into images, run the companion script on the downloaded file:
+1. Drop or pick one or more `.html` files, or paste HTML source.
+2. Click **Convert**.
+3. **Copy**, **Download .md**, or **Download all** when you converted several files.
 
+| Option | Effect |
+|---|---|
+| **Use embedded Confluence source if found** (on by default) | Saved Confluence pages contain the full page as JSON. Converting from that keeps expand sections, code blocks with their language, nested tables and links intact. |
+| **Main content only** | When there's no embedded source, skips navigation and header chrome |
+| **Include page title** | Adds the page title as a `# H1` |
+
+It handles headings, nested and task lists, tables, code blocks,
+blockquotes and panels, links, images, and bold / italic / strike / inline code.
+
+**Diagrams:** PlantUML diagrams (from the "PlantUML Diagrams for Confluence"
+macro) are supported. Other diagram macros such as draw.io, Gliffy and
+Mermaid are not converted. See [Diagrams](#diagrams-optional-helper).
+
+**Limitations:** Markdown tables can't express merged cells, so those rows may
+look misaligned. Confluence macros without stored content (e.g. a table of
+contents) are dropped. Images are linked, not embedded.
+
+### Markdown → PDF
+
+Turns Markdown, for example the output of HTML → MD, into a PDF.
+
+1. Drop or pick one or more `.md` files, or paste Markdown. The right panel is
+   a live preview, always light because that's how it prints.
+2. Choose **Page size** (A4 / Letter), **Margin** and **Landscape**.
+3. Click **Save as PDF**, then choose **Save as PDF** as the destination in the
+   browser's print dialog. The file name comes from the `.md` name or its first
+   `# heading`.
+
+**Images:** a web page can't read files next to your `.md` by itself. Use
+**Open folder…**, or drop the folder onto the drop zone, once. The tool then
+finds the images the Markdown refers to by file name. Missing images show a
+warning and a placeholder. `https:` and `data:` images also work.
+
+**Tips:**
+
+- With several files loaded, pick one with the chips above the input. Each is
+  saved as its own PDF.
+- Table header rows repeat on every page. Code blocks and table rows avoid
+  splitting across pages where possible.
+- Turn on **Background graphics** in the print dialog to keep the grey code and
+  table-header shading.
+- ```` ```mermaid ```` blocks are drawn as diagrams with no helper needed, using
+  the bundled `vendor/mermaid.min.js`. ```` ```plantuml ```` blocks need the
+  [diagram helper](#diagrams-optional-helper).
+- Raw HTML inside the Markdown is shown as text, not rendered.
+
+## Diagrams (optional helper)
+
+Browsers can't draw PlantUML on their own, so HTML → MD writes each diagram as
+a ```` ```plantuml ```` code block. There are two ways to turn those into pictures:
+
+```mermaid
+flowchart TD
+    MD["Markdown with<br/>plantuml blocks"] --> Q{"How do you<br/>want images?"}
+    Q -->|"Inside the tools"| H["Run the helper<br/>./start-toolbox.sh"]
+    Q -->|"In the .md file itself"| S["Run the script<br/>./render-diagrams.py page.md"]
+    H --> H1["Drawn in Preview and in PDFs<br/>+ 'Download .md with diagrams'"]
+    S --> S1["diagrams/*.svg written next to the file,<br/>blocks replaced by images"]
 ```
-./render-diagrams.py page.md            # edits in place, writes ./diagrams/*.svg
-./render-diagrams.py page.md -o out.md  # keep the original untouched
+
+**Both need Python 3 and Java.** The PlantUML jar is found via `--jar`,
+`$PLANTUML_JAR`, a `plantuml` command, or the IntelliJ PlantUML plugin.
+
+### Option 1: the helper (diagrams inside the tools)
+
+```bash
+./start-toolbox.sh     # starts the helper and opens the toolbox in your browser
+# or
+./serve.py             # then open http://127.0.0.1:8765/  (--port to change)
 ```
 
-**Seeing diagrams in the tool itself.** Start the local helper and open the
-toolbox through it:
+The HTML → MD tab then shows **diagram helper: connected** and:
 
+- draws diagrams in **Preview** and **Open preview in new tab**
+- enables **Download .md with diagrams**: one self-contained file with the
+  diagrams embedded as images. VS Code and IntelliJ show them; GitHub doesn't.
+- MD → PDF draws them in the preview and the PDF
+
+If the helper isn't running, the tab shows a **Copy start command** button,
+because a web page can't start programs itself.
+
+The helper only listens on `127.0.0.1` (your machine) and runs PlantUML in
+its sandbox mode, so diagrams can't include local files.
+
+<details>
+<summary>Start the helper automatically at login (Linux)</summary>
+
+Create `~/.config/systemd/user/toolshed.service`:
+
+```ini
+[Unit]
+Description=Toolshed local helper (diagram rendering)
+
+[Service]
+ExecStart=/usr/bin/python3 /path/to/tool-shed/serve.py
+Restart=on-failure
+
+[Install]
+WantedBy=default.target
 ```
-./serve.py          # then open http://127.0.0.1:8765/  (use --port to change)
+
+Then:
+
+```bash
+systemctl --user enable --now toolshed    # start now and at every login
+systemctl --user disable --now toolshed   # stop and remove from login
 ```
 
-To have it start at login (Linux, systemd user service), create
-`~/.config/systemd/user/toolshed.service` running `python3 <path>/serve.py`,
-then `systemctl --user enable --now toolshed`. Stop it with
-`systemctl --user disable --now toolshed`.
+</details>
 
-Or just `./start-toolbox.sh` — it starts the helper and opens the browser for you.
-(A web page can't launch programs itself, so the tab shows a **Copy start
-command** button when the helper isn't running.)
+### Option 2: the script (images in the file)
 
-The HTML → MD tab shows "diagram helper: connected", draws diagrams in
-**Preview** and **Open preview in new tab**, and enables **Download .md with
-diagrams** (a single self-contained file with the diagrams embedded as images;
-rendered by VS Code/IntelliJ-style viewers, but not by GitHub). The helper binds
-to 127.0.0.1 only and runs PlantUML in its SANDBOX profile (no `!include` of
-local files). Without it the tool works as before.
+```bash
+./render-diagrams.py page.md              # edits in place, writes ./diagrams/*.svg
+./render-diagrams.py page.md -o out.md    # keep the original untouched
+./render-diagrams.py page.md --format png # PNG instead of SVG
+```
 
-The script variant: it renders locally (no server involved), replaces each block with an image plus
-a collapsible `<details>` holding the source, and is safe to re-run. Needs
-Python 3 and Java; the PlantUML jar is found via `--jar`, `$PLANTUML_JAR`, a
-`plantuml` command, or the IntelliJ PlantUML plugin. `--format png` is also
-supported.
+Each diagram block becomes an image, with the source kept in a collapsible
+`<details>` section. It's safe to run again on the same file.
 
-Limitations: Markdown tables can't express rowspans/merged cells, so those
-rows are emitted as-is and may look misaligned; Confluence macros without
-stored content (e.g. table of contents) are dropped; images are linked, not
-embedded.
+## Privacy and limitations
 
-### Markdown to PDF (`md-to-pdf.html`)
-
-Turn Markdown (e.g. the output of the HTML → MD tool) into a PDF.
-
-- Drag & drop or pick one or more `.md` files, or paste Markdown. The right
-  panel is a live, print-styled preview (always light, as it will print).
-- **Save as PDF** opens the browser's print dialog with the document laid out
-  for paper — choose **Save as PDF** as the destination. The suggested file
-  name comes from the `.md` file name (or the first `# heading`).
-- **Page size** (A4 / Letter), **Margin** and **Landscape** options.
-- **Images:** a web page can't read files next to the `.md` on its own, so
-  use **Open folder…** (or drop the folder onto the drop zone) once. The tool
-  finds the `.md` files in it and picks up the images they reference
-  automatically, matching by file name against the paths in `![](…)`; only the
-  images actually used are read. Any that are missing show a warning and a
-  placeholder instead of silently disappearing. Images selected alongside
-  loose files, and `https:` / `data:` images, also work.
-- When several files are loaded, pick one with the chips above the input; each
-  is saved as its own PDF.
-- Headings, lists, GFM tables (header row repeats across pages), code blocks,
-  blockquotes, links, images and inline formatting are supported. Code blocks
-  and table rows avoid splitting across pages where possible.
-- PlantUML blocks are drawn as diagrams when the diagram helper is running
-  (`./start-toolbox.sh`, see above); otherwise they stay as source code.
-- No server needed: the PDF comes from the browser's own print engine, so
-  nothing is uploaded. Turn on "Background graphics" in the print dialog if
-  you want the grey code/table-header shading. Raw HTML inside the Markdown is
-  shown as text, not rendered (same renderer as the HTML → MD preview).
-
-## Notes / limitations
-
-- Everything runs client-side in the page — nothing is uploaded anywhere.
-  Paste history and theme preference are stored in your browser's
-  `localStorage`, scoped to wherever you're hosting/opening these files from.
-- Datadog CSV level inference is a best-effort heuristic (looks for words
-  like `ERROR`, `Exception`, `failed` in the message) when the export has no
-  `Status` column — double-check anything level-sensitive before relying on
-  the color coding.
-- Date sorting assumes timestamps that include a date are broadly comparable
-  (e.g. all in UTC); it won't correct for mixed time zones across pasted
-  sources.
+- **Nothing is uploaded.** All processing happens in the page. The only network
+  call is to the optional helper on your own machine.
+- **Stored in your browser** (`localStorage`): theme, last tool, sidebar
+  state, and the Log Viewer's last 10 pastes. Clear your site data to remove them.
+- **Datadog level guessing:** when an export has no `Status` column, the level
+  is guessed from words like `ERROR`, `Exception` or `failed`. Double-check
+  before relying on the colors.
+- **Date sorting** assumes the timestamps are comparable (e.g. all UTC). It
+  doesn't correct mixed time zones.
 
 ## Adding a new tool
 
-1. Build it as a single self-contained `.html` file (see `log-viewer.html` or
-   `text-diff.html` for the pattern: CSS variables for theming, a
-   `devhelper-theme` `postMessage`/`localStorage` handshake so it stays in
-   sync with the shell).
-2. Add one entry to the `TOOLS` array in `index.html` (`id`, `name`, `file`,
-   `group`, `icon`, `desc`). The sidebar button, search and lazy-loaded
-   `<iframe>` are created from it. `icon` is a key of `ICONS` there; add a new
-   SVG path there if none fits.
-3. Add `<script>if (window.parent !== window) document.documentElement.classList.add("embedded");</script>`
-   at the top of the tool's `<head>` and copy the `Shared UI polish` CSS block
-   from another tool, so it hides its own title and theme toggle inside the shell.
-4. Update this README.
+```mermaid
+flowchart LR
+    A["1 · Build<br/>my-tool.html"] --> B["2 · Register in<br/>TOOLS array"]
+    B --> C["3 · Add embedded<br/>snippet + CSS"]
+    C --> D["4 · Document<br/>in README"]
+```
+
+1. **Build** a single self-contained `.html` file. Copy `text-diff.html` for
+   the pattern: CSS variables for theming, and the `devhelper-theme`
+   `postMessage` / `localStorage` handshake that keeps it in sync with the shell.
+2. **Register** it with one entry in the `TOOLS` array in `index.html`:
+
+   ```js
+   { id: "my-tool", name: "My Tool", file: "my-tool.html",
+     group: "Convert", icon: "code", desc: "What it does, for search and tooltips" },
+   ```
+
+   The sidebar button, search entry and frame are built from this. `icon` is a
+   key of `ICONS` in the same file. Add a new SVG path there if none fits.
+3. **Fit into the shell:** put this at the top of the tool's `<head>`, and copy
+   the `Shared UI polish` CSS block from another tool:
+
+   ```html
+   <script>if (window.parent !== window) document.documentElement.classList.add("embedded");</script>
+   ```
+
+4. **Document** it in this README.
